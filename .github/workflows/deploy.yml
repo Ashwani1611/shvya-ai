@@ -185,6 +185,10 @@ jobs:
             require_env_secret CREDENTIAL_ENCRYPTION_KEY
             ensure_env_secret WHATSAPP_WEB_GATEWAY_TOKEN
             ensure_env_secret WHATSAPP_WEB_CALLBACK_TOKEN
+            # Production OAuth metadata is pinned to this origin by prod.py.
+            # Repair stale server values before any management command starts.
+            sed -i -E '/^[[:space:]]*(export[[:space:]]+)?OPERATIONS_PUBLIC_ORIGIN[[:space:]]*=/d' .env
+            printf '\nOPERATIONS_PUBLIC_ORIGIN=https://shvya-ai.com\n' >> .env
             chmod 600 .env
 
             echo "Validating Docker Compose configuration..."
