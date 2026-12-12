@@ -6,12 +6,14 @@ from apps.telephony.views.dashboard import (
     create_call_lead,
     remove_call_device,
     download_android_app,
+    download_call_recording,
     post_call_action,
     save_call_disposition,
     update_call_settings,
 )
 
 urlpatterns = [
+    path("calls/<uuid:call_id>/recording/", download_call_recording, name="call-intelligence-recording"),
     path("devices/<uuid:device_id>/remove/", remove_call_device, name="call-intelligence-device-remove"),
     path("", call_intelligence_dashboard, name="call-intelligence-dashboard"),
     path("download/android/", download_android_app, name="call-intelligence-download"),

@@ -158,3 +158,50 @@ the installed build. Physical-device acceptance should include Sync, Reminders,
 Refresh, an expired token, a temporary loss of connectivity, return from the
 dialer, and administrator disconnection/reconnection. Emulator/build results do
 not establish real SIM capture or notification delivery on every device vendor.
+
+## Paired recorder and WhatsApp observation
+
+Settings provides separate controls for pairing and enabling recording. Pairing
+uses the phone's own address and Android Wireless debugging ports. Recovery
+discovers only addresses assigned to this phone, preventing automatic selection
+of another phone on shared Wi-Fi.
+
+The recorder entry point is
+`com.shvya.callintelligence.recorder.RecorderDaemon`. The paired ADB connection
+starts it under shell UID 2000. Its loopback control channel uses mutual HMAC
+authentication with an account-specific credential stored in encrypted app
+preferences. The app requests `VOICE_CALL` audio and encodes AAC in MPEG-4. A
+phone that rejects this source reports `capture_unavailable`; a successful build
+does not prove that a vendor supplies both sides.
+
+The foreground tracking service checks recorder health every 30 seconds. The
+daemon exits after 90 seconds without an authenticated client. Disabling
+recording or stopping the tracking service requests shutdown. Android 15 service
+timeouts pause capture and are reported in Settings. Recovery can restart a
+stopped process while Wireless debugging remains available. It cannot reconstruct
+audio lost during an interruption.
+
+Completed audio remains queued on the phone until the CRM accepts its checksum.
+Files are limited to 16 MB and the daemon retains at most 32 audio files. Ambiguous
+matches remain for review in Settings, where the user can choose a synced,
+answered call or delete the queued copy. Automatic matching rejects missed calls,
+overlapping candidates and recordings shorter than the recorded conversation.
+Interrupted or oversized captures are excluded from automatic publication.
+
+WhatsApp and WhatsApp Business observations use call-style extras, caller
+telephone handles, chronometers and notification lifecycle events. Completion is
+persisted before asynchronous database work and replayed into the account's
+outbox after interruption. Explicit missed-call observations can resolve an
+earlier unknown result. A late unknown result cannot erase a confirmed outcome.
+Unavailable direction remains `unknown` and does not trigger an outgoing-lead
+creation rule. Notification timing is labeled `notification_observed` in the API
+and call details. End timestamps are observed, not guaranteed provider timestamps.
+When WhatsApp withholds caller details or an end event, Settings reports that
+limitation.
+
+Physical acceptance covers incoming and outgoing SIM calls, unanswered calls,
+calls longer than five minutes, Wi-Fi/debugging interruption, a killed recorder,
+expired login, both WhatsApp packages, localized notifications, overlapping
+notifications, and an exhausted recording queue. Confirm both parties are audible
+on each supported device. Updates require the signing identity used by the
+installed APK.

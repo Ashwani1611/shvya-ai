@@ -35,6 +35,11 @@ object TrackingScheduler {
 
     fun scheduleRecurring(context: Context) {
         if (!AuthStore(context).canTrack()) return
+        AuthStore(context).accountId()?.let { account ->
+            if (!RecordingFolder.preferences(context, account).getString("folder", "").isNullOrBlank()) {
+                RecordingFolder.schedule(context, account)
+            }
+        }
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "shvya-call-reconcile",
             ExistingPeriodicWorkPolicy.UPDATE,

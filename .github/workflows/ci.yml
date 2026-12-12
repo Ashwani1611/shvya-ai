@@ -251,7 +251,7 @@ jobs:
 
   browser-tests:
     name: Relevant browser tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: changes
     if: needs.changes.outputs.full != 'true' && needs.changes.outputs.browser == 'true'
 
@@ -325,7 +325,7 @@ jobs:
 
   full-tests:
     name: Full regression suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: changes
     if: needs.changes.outputs.full == 'true'
 

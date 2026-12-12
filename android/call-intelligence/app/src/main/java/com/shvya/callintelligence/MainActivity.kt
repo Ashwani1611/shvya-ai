@@ -34,6 +34,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.net.URLEncoder
 import android.widget.EditText
@@ -46,6 +47,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.shvya.callintelligence.calls.CallTrackingService
 import com.shvya.callintelligence.calls.TrackingScheduler
+import com.shvya.callintelligence.calls.RecordingFolder
+import com.shvya.callintelligence.calls.WhatsAppCallListener
 import com.shvya.callintelligence.net.ApiClient
 import com.shvya.callintelligence.net.AuthStore
 import com.shvya.callintelligence.net.ServerTimestamp
@@ -93,10 +96,71 @@ class MainActivity : AppCompatActivity() {
     private var pausedSessionState = false
     private var syncRequested = false
     private val apiPath = "api/v1/call-intelligence/"
+    private var recordingCallId = ""
+    private var folderSession = ""
+    private val recordingFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val account = auth.accountId()
+        if (uri != null && account != null && folderSession == auth.readSession().generation) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val saved = RecordingFolder.preferences(this, account).edit()
+                    .putString("folder", uri.toString())
+                    .putString("status", "Waiting to check recording folder").commit()
+                if (saved) {
+                    RecordingFolder.schedule(this, account)
+                    toast("Recording folder connected")
+                } else toast("Could not save recording folder. Please try again.")
+            } catch (_: SecurityException) {
+                toast("Folder access was not granted. Select the recording folder again.")
+            }
+        }
+    }
+    private var recordingSessionGeneration = ""
+    private val recordingPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val callId = recordingCallId
+        val generation = recordingSessionGeneration
+        recordingCallId = ""
+        if (uri != null && callId.isNotBlank() && auth.readSession().generation == generation) {
+            val session = auth.readSession()
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        val audio = contentResolver.openInputStream(uri)?.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (output.size() + count > 16 * 1024 * 1024) {
+                                    throw java.io.IOException("Recording exceeds 16 MB")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        } ?: throw java.io.IOException("Cannot read recording")
+                        if (auth.readSession().generation != generation) return@withContext null
+                        ApiClient(this@MainActivity, session).authorizedPost(
+                            apiPath + "calls/" + callId + "/media/",
+                            JSONObject().put("audio_base64", android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)),
+                        )
+                    } catch (exc: kotlinx.coroutines.CancellationException) {
+                        throw exc
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (auth.readSession().generation == generation && !isFinishing) {
+                    toast(if (result?.successful == true) "Recording uploaded" else
+                        "Upload failed. Check the connection and select an audio recording under 16 MB to retry.")
+                }
+            }
+        }
+    }
 
     override fun onResume() {
         super.onResume()
         if (::auth.isInitialized && auth.hasSession()) {
+            WhatsAppCallListener.recover(this)
             refreshLocalSyncHealth()
             // Returning from the dialer or a permission dialog must not discard a
             // note, lead form, keyboard focus, or the current scroll position.
@@ -339,6 +403,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDashboard() {
+        offerWhatsAppAccess()
         val version = ++renderVersion
         val root = page()
         if (!auth.canTrack()) {
@@ -373,6 +438,23 @@ class MainActivity : AppCompatActivity() {
             TrackingScheduler.ensureBaseline(this)
             TrackingScheduler.scheduleRecurring(this)
         }
+    }
+
+    private fun offerWhatsAppAccess() {
+        val account = auth.accountId() ?: return
+        val prefs = mobilePreferences()
+        if (!auth.canTrack() || prefs.getBoolean("notification_access_offered", false) ||
+            !WhatsAppCallListener.enabled(this, account) ||
+            WhatsAppCallListener.status(this) != "permission_required") return
+        prefs.edit().putBoolean("notification_access_offered", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Enable WhatsApp call logging?")
+            .setMessage("Allow Shvya notification access in Android Settings to log identifiable missed calls from WhatsApp and WhatsApp Business.")
+            .setNegativeButton("Later", null)
+            .setPositiveButton("Open settings") { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                    .onFailure { toast("Open Android Settings and search for Notification access.") }
+            }.show()
     }
 
     private fun connectionNotice(): LinearLayout = card().apply {
@@ -422,6 +504,7 @@ class MainActivity : AppCompatActivity() {
         button?.isEnabled = false
         TrackingScheduler.enqueueReconcile(this)
         TrackingScheduler.enqueueSync(this)
+        com.shvya.callintelligence.calls.RecorderEvents.collect(this, true)
         toast("Sync requested. Your activity will update when it reaches SHVYA.")
         refreshLocalSyncHealth()
         window.decorView.postDelayed({ syncRequested = false; button?.isEnabled = true }, 2500)
@@ -439,7 +522,7 @@ class MainActivity : AppCompatActivity() {
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(content)
-        loadInto(content, version, { ApiClient(this).authorizedGet(apiPath + "today/?mine=1") }) { data ->
+        loadInto(content, version, { ApiClient(this).authorizedGet(apiPath + "today/?mine=1" + callStatsQuery()) }) { data ->
             val stats = data.getJSONObject("stats")
             val summary = card()
             summary.addView(sectionTitle(
@@ -612,6 +695,10 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f
                 setPadding(0, dp(4), 0, 0)
             })
+            val syncLabel = if (lead == null) "Synced · Not a lead" else "Synced"
+            val recordingLabel = if (call.optString("recording_url").isNotBlank() &&
+                call.optString("status") == "answered") " · Recording uploaded" else ""
+            addView(body(syncLabel + recordingLabel).apply { textSize = 12f })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12); rightMargin = dp(4) })
         top.addView(iconAction(R.drawable.ic_phone_outline, "Call $name").apply {
             background = RippleDrawable(ColorStateList.valueOf(Color.rgb(215, 227, 252)), rounded(blueWash, 24f), null)
@@ -641,7 +728,7 @@ class MainActivity : AppCompatActivity() {
     private fun callStatus(call: JSONObject): String {
         val direction = call.optString("direction")
         val status = call.optString("status").replace('_', ' ')
-        val arrow = if (direction == "outgoing") "↗" else "↙"
+        val arrow = when (direction) { "outgoing" -> "↗"; "incoming" -> "↙"; else -> "•" }
         val duration = call.optString("talk_duration").takeIf { it.isNotBlank() && it != "0s" }.orEmpty()
         return listOf("$arrow ${direction.replaceFirstChar { it.uppercase() }}", status.replaceFirstChar { it.uppercase() }, duration)
             .filter { it.isNotBlank() }.joinToString(" · ")
@@ -782,7 +869,7 @@ class MainActivity : AppCompatActivity() {
             val personalResponse = withContext(Dispatchers.IO) {
                 runCatching {
                     ApiClient(this@MainActivity).authorizedGet(
-                        apiPath + "analytics/?mine=1&date_from=" + today + "&date_to=" + today
+                        apiPath + "analytics/?mine=1&date_from=" + today + "&date_to=" + today + callStatsQuery()
                     )
                 }.getOrNull()
             }
@@ -813,7 +900,7 @@ class MainActivity : AppCompatActivity() {
             val teamResponse = withContext(Dispatchers.IO) {
                 runCatching {
                     ApiClient(this@MainActivity).authorizedGet(
-                        apiPath + "analytics/?date_from=" + today + "&date_to=" + today
+                        apiPath + "analytics/?date_from=" + today + "&date_to=" + today + callStatsQuery()
                     )
                 }.getOrNull()
             }
@@ -888,10 +975,13 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(space(20))
 
+        val localCalls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(localCalls)
+        showUnsyncedCalls(localCalls, version)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(content)
         var path = apiPath + "calls/?mine=1&page=" + pageNumber + "&q=" + URLEncoder.encode(query, "UTF-8") +
-            "&date_from=" + dateFrom + "&date_to=" + dateTo
+            "&date_from=" + dateFrom + "&date_to=" + dateTo + callStatsQuery()
         path += when (callFilter) {
             "answered" -> "&status=answered"
             "missed" -> "&status=missed"
@@ -1133,6 +1223,35 @@ class MainActivity : AppCompatActivity() {
             ))
             meta.addView(space(10))
             meta.addView(body("Ring " + call.optString("ring_duration").ifBlank { "—" }))
+            if (call.optString("timing_source") == "notification_observed") {
+                meta.addView(body("Timing observed from WhatsApp notifications. Call end time may be approximate."))
+            }
+            if (call.optString("status") == "answered" && call.optString("recording_url").isBlank()) {
+                meta.addView(secondaryButton("Attach recording").apply {
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Attach recording to this call?")
+                            .setMessage("Select the recording for " + name + " on " +
+                                formatDate(call.optString("ended_at")) + ". Audio uploads to your Shvya workspace.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Select audio") { _, _ ->
+                                recordingCallId = callId
+                                recordingSessionGeneration = auth.readSession().generation
+                                recordingPicker.launch(arrayOf("audio/*"))
+                            }.show()
+                    }
+                })
+            }
+            val recording = Uri.parse(call.optString("recording_url"))
+            if (call.optString("status") == "answered" && recording.scheme == "https" &&
+                !recording.host.isNullOrBlank() && recording.userInfo == null) {
+                meta.addView(secondaryButton("Open recording").apply {
+                    setOnClickListener {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, recording)) }
+                            .onFailure { toast("Could not open this recording.") }
+                    }
+                })
+            }
             content.addView(meta)
             content.addView(space(12))
 
@@ -1732,6 +1851,37 @@ class MainActivity : AppCompatActivity() {
         return getSharedPreferences("shvya_mobile_ui_" + suffix, MODE_PRIVATE)
     }
 
+    private fun showUnsyncedCalls(content: LinearLayout, version: Int) {
+        val session = auth.readSession()
+        val accountId = auth.accountId(session) ?: return
+        lifecycleScope.launch {
+            val calls = withContext(Dispatchers.IO) {
+                runCatching { AppDatabase.get(this@MainActivity, accountId).callDao().unsyncedCalls() }
+                    .getOrDefault(emptyList())
+            }
+            if (calls.isEmpty() || version != renderVersion ||
+                auth.readSession().generation != session.generation) return@launch
+            content.addView(sectionTitle("Calls waiting for CRM sync"))
+            val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            for (call in calls) {
+                val name = call.contactName.ifBlank { call.phoneNumber.ifBlank { "Unknown caller" } }
+                val status = if (call.syncStatus == "failed") "Failed · Not in CRM" else "Pending"
+                val time = dateFormat.format(Date(call.startedAt))
+                content.addView(card().apply {
+                    addView(sectionTitle(name))
+                    addView(body("$status · $time · ${formatDurationSeconds(call.talkDurationSeconds)}"))
+                    val recordingStatus = RecordingFolder.preferences(this@MainActivity, accountId)
+                        .getString("call_" + call.id, "").orEmpty()
+                    if (recordingStatus.isNotBlank()) addView(body(recordingStatus))
+                })
+                content.addView(space(10))
+            }
+        }
+    }
+
+    private fun callStatsQuery(): String =
+        if (mobilePreferences().getBoolean("call_stats_leads_only", true)) "&stats_leads_only=1" else ""
+
     private fun favoriteLeadIds(): Set<String> {
         val prefs = mobilePreferences()
         return prefs.getStringSet("favorite_leads", emptySet())?.toSet() ?: emptySet()
@@ -1914,6 +2064,126 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun sendDeviceDiagnostics() {
+        val session = auth.readSession()
+        val accountId = auth.accountId(session) ?: return
+        val snapshot = JSONObject()
+            .put("call_access", essentialPermissionsGranted())
+            .put("notification_access", WhatsAppCallListener.hasAccess(this))
+            .put("whatsapp_status", WhatsAppCallListener.status(this))
+            .put("pairing_status", com.shvya.callintelligence.calls.WirelessPairing.status(this))
+            .put("whatsapp_tracking_status", com.shvya.callintelligence.calls.RecorderController.preferences(this, accountId)
+                .getString("whatsapp_tracking_status", "off"))
+            .put("recorder_status", com.shvya.callintelligence.calls.RecorderController.preferences(this, accountId)
+                .getString("status", "disabled"))
+            .put("storage_ready", AppDatabase.accountStorageReady)
+            .put("battery_exempt", (getSystemService(POWER_SERVICE) as PowerManager)
+                .isIgnoringBatteryOptimizations(packageName))
+        lifecycleScope.launch {
+            val reportId = withContext(Dispatchers.IO) {
+                try {
+                    val api = ApiClient(this@MainActivity, session)
+                    snapshot.put("device_id", api.deviceId())
+                    if (AppDatabase.accountStorageReady) {
+                        val dao = AppDatabase.get(this@MainActivity, accountId).callDao()
+                        snapshot.put("pending_calls", dao.pendingCallCount())
+                        snapshot.put("failed_calls", dao.failedCallCount())
+                    }
+                    val response = api.authorizedPost(apiPath + "devices/diagnostics/", snapshot)
+                    if (response.successful) JSONObject(response.body).optString("diagnostic_id") else ""
+                } catch (exc: kotlinx.coroutines.CancellationException) {
+                    throw exc
+                } catch (_: Exception) {
+                    ""
+                }
+            }
+            if (auth.readSession().generation != session.generation || isFinishing || isDestroyed) return@launch
+            if (reportId.isBlank()) {
+                toast("Could not send diagnostics. Check your connection and try again.")
+                return@launch
+            }
+            AlertDialog.Builder(this@MainActivity).setTitle("Diagnostics sent")
+                .setMessage("Share this report ID with Shvya support:\n$reportId")
+                .setNeutralButton("Copy ID") { _, _ ->
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shvya diagnostics ID", reportId))
+                }
+                .setPositiveButton("Done", null)
+                .show()
+        }
+    }
+
+    private fun reviewRecorderAudio() {
+        val session = auth.readSession()
+        val account = auth.accountId(session) ?: return
+        lifecycleScope.launch {
+            val data = withContext(Dispatchers.IO) {
+                runCatching {
+                    val files = com.shvya.callintelligence.calls.RecorderController.exchange(
+                        this@MainActivity, account, "list",
+                    ) { org.json.JSONArray(it.readUTF()) }
+                    files to AppDatabase.get(this@MainActivity, account).callDao().recordedCallChoices()
+                }.getOrNull()
+            }
+            if (auth.readSession().generation != session.generation || isFinishing) return@launch
+            if (data == null) { toast("Recorder unavailable. Enable Wireless debugging and reconnect."); return@launch }
+            val files = data.first
+            if (files.length() == 0) { toast("No saved recordings waiting for upload."); return@launch }
+            val names = Array(files.length()) { index ->
+                val file = files.getJSONObject(index)
+                DateFormat.getDateTimeInstance().format(Date(file.getLong("started_at"))) +
+                    " · " + formatDurationSeconds(((file.getLong("ended_at") - file.getLong("started_at")) / 1000).toInt())
+            }
+            AlertDialog.Builder(this@MainActivity).setTitle("Saved recordings")
+                .setItems(names) { _, index ->
+                    val id = java.util.UUID.fromString(files.getJSONObject(index).getString("id")).toString()
+                    AlertDialog.Builder(this@MainActivity).setTitle(names[index])
+                        .setItems(arrayOf("Attach to an answered call", "Delete this saved recording")) action@{ _, action ->
+                            if (action == 0) {
+                                val calls = data.second
+                                if (calls.isEmpty()) { toast("Sync an answered call first."); return@action }
+                                val labels = calls.map { call ->
+                                    call.contactName.ifBlank { call.phoneNumber } + " · " +
+                                        DateFormat.getDateTimeInstance().format(Date(call.startedAt))
+                                }.toTypedArray()
+                                AlertDialog.Builder(this@MainActivity).setTitle("Choose the matching call")
+                                    .setItems(labels) { _, choice ->
+                                        AlertDialog.Builder(this@MainActivity).setTitle("Attach this recording?")
+                                            .setMessage(names[index] + "\n" + labels[choice])
+                                            .setNegativeButton("Cancel", null)
+                                            .setPositiveButton("Attach") { _, _ ->
+                                                if (auth.readSession().generation == session.generation) {
+                                                    com.shvya.callintelligence.calls.RecorderController.preferences(
+                                                        this@MainActivity, account,
+                                                    ).edit().putString("manual_$id", calls[choice].remoteCallId)
+                                                        .putString("owner_$id", session.generation).commit()
+                                                    com.shvya.callintelligence.calls.RecorderEvents.collect(this@MainActivity, true)
+                                                    toast("Recording queued for upload")
+                                                }
+                                            }.show()
+                                    }.show()
+                            } else {
+                                AlertDialog.Builder(this@MainActivity).setTitle("Delete saved recording?")
+                                    .setMessage("This removes the phone's queued copy. Uploaded CRM audio is retained.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Delete") { _, _ ->
+                                        if (auth.readSession().generation == session.generation) lifecycleScope.launch {
+                                            val deleted = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    com.shvya.callintelligence.calls.RecorderController.exchange(
+                                                        this@MainActivity, account, "ack", id,
+                                                    ) { it.readUTF() }
+                                                }.isSuccess
+                                            }
+                                            toast(if (deleted) "Saved copy removed" else "Could not delete the saved copy")
+                                        }
+                                    }.show()
+                            }
+                        }.show()
+                }.setNegativeButton("Close", null).show()
+        }
+    }
+
     private fun showSettings() {
         val settingsSession = auth.readSession()
         val content = dialogContent()
@@ -1927,6 +2197,16 @@ class MainActivity : AppCompatActivity() {
             content.removeAllViews()
             if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
             val data = response?.takeIf { it.successful }?.let { runCatching { JSONObject(it.body) }.getOrNull() }
+            val preferences = mobilePreferences()
+            content.addView(Switch(this@MainActivity).apply {
+                text = "Call Stats: Track Leads Only"
+                isChecked = preferences.getBoolean("call_stats_leads_only", true)
+                minHeight = dp(64)
+                setOnCheckedChangeListener { _, checked ->
+                    preferences.edit().putBoolean("call_stats_leads_only", checked).apply()
+                    render()
+                }
+            })
             if (data != null) {
                 val canEdit = data.optBoolean("can_edit")
                 val incoming = data.optBoolean("auto_create_answered_incoming")
@@ -1990,7 +2270,183 @@ class MainActivity : AppCompatActivity() {
 
             content.addView(space(24))
             content.addView(sectionTitle("Device & sync"))
+            val accountId = auth.accountId(settingsSession)
+            if (accountId != null) {
+                val whatsappSetting = Switch(this@MainActivity).apply {
+                    text = "WhatsApp and WhatsApp Business call logging"
+                    minHeight = dp(64)
+                    isChecked = WhatsAppCallListener.enabled(this@MainActivity, accountId)
+                }
+                val accessButton = secondaryButton(
+                    if (WhatsAppCallListener.hasAccess(this@MainActivity)) "Paused by your phone. Tap to fix"
+                    else "Allow WhatsApp notification access"
+                ).apply {
+                    visibility = if (WhatsAppCallListener.status(this@MainActivity) in
+                        setOf("paused", "permission_required")) View.VISIBLE else View.GONE
+                    setOnClickListener {
+                        WhatsAppCallListener.recover(this@MainActivity)
+                        runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                            .onFailure { toast("Open Android Settings and search for Notification access.") }
+                        dialog.dismiss()
+                    }
+                }
+                whatsappSetting.setOnCheckedChangeListener { _, enabled ->
+                    if (auth.readSession().generation == settingsSession.generation) {
+                        WhatsAppCallListener.setEnabled(this@MainActivity, accountId, enabled)
+                        accessButton.visibility = if (WhatsAppCallListener.status(this@MainActivity) in
+                            setOf("paused", "permission_required")) View.VISIBLE else View.GONE
+                    }
+                }
+                content.addView(whatsappSetting)
+                content.addView(body("Logs call events when WhatsApp shares a caller number. Missing direction and timing stay marked as unavailable."))
+                val tracking = com.shvya.callintelligence.calls.RecorderController
+                    .preferences(this@MainActivity, accountId).getString("whatsapp_tracking_status", "off")
+                content.addView(body(when (tracking) {
+                    "caller_number_unavailable" -> "Some calls could not be linked because WhatsApp did not share a caller number."
+                    "direction_unavailable" -> "A call was detected without incoming or outgoing details."
+                    "call_end_unavailable" -> "A call notification disappeared without a confirmed call end."
+                    "save_failed" -> "Some call events are waiting to be saved. Send diagnostics if this continues."
+                    "tracking" -> "WhatsApp call activity detected."
+                    else -> "Waiting for WhatsApp call activity."
+                }))
+                val whatsappStatus = WhatsAppCallListener.status(this@MainActivity)
+                content.addView(body(when (whatsappStatus) {
+                    "unsupported" -> "Android disables notification access on this low-memory device."
+                    "work_profile" -> "Android blocks notification listeners inside work profiles."
+                    "active" -> "Notification listener connected."
+                    "off" -> "WhatsApp logging is off."
+                    "paused" -> "Paused by your phone. Tap to fix."
+                    else -> "Allow notification access to start logging."
+                }))
+                content.addView(accessButton)
+            }
             val deviceCard = card()
+            deviceCard.addView(body(Build.MANUFACTURER + " " + Build.MODEL +
+                " · Android " + Build.VERSION.RELEASE))
+            deviceCard.addView(body(
+                if (packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY))
+                    "SIM call tracking requires phone and call-log access."
+                else "This device does not report telephony support. CRM access remains available."
+            ))
+            deviceCard.addView(sectionTitle("Recording import"))
+            if (accountId != null && Build.VERSION.SDK_INT >= 30) {
+                val recorderPrefs = com.shvya.callintelligence.calls.RecorderController
+                    .preferences(this@MainActivity, accountId)
+                val capture = Switch(this@MainActivity).apply {
+                    text = "Record calls with paired recorder"
+                    isChecked = recorderPrefs.getBoolean("enabled", false)
+                    minHeight = dp(64)
+                }
+                deviceCard.addView(capture)
+                deviceCard.addView(secondaryButton("Review saved recordings").apply {
+                    setOnClickListener { reviewRecorderAudio() }
+                })
+                deviceCard.addView(body("Recording status: " +
+                    recorderPrefs.getString("status", "disabled").orEmpty().replace('_', ' ')))
+                capture.setOnCheckedChangeListener { _, enabled ->
+                    if (auth.readSession().generation != settingsSession.generation) return@setOnCheckedChangeListener
+                    if (enabled) {
+                        AlertDialog.Builder(this@MainActivity).setTitle("Enable call recording?")
+                            .setMessage("Shvya will request both sides of SIM calls and identifiable WhatsApp calls through the paired recorder. " +
+                                "Recordings upload to your organisation. Inform call participants and follow applicable consent requirements. " +
+                                "Your phone may block call audio. Pair this phone below before recording.")
+                            .setNegativeButton("Cancel") { _, _ -> capture.isChecked = false }
+                            .setOnCancelListener { capture.isChecked = false }
+                            .setPositiveButton("Enable") { _, _ ->
+                                com.shvya.callintelligence.calls.RecorderController.initialize(this@MainActivity, accountId)
+                                recorderPrefs.edit().putBoolean("enabled", true).commit()
+                                TrackingScheduler.activate(this@MainActivity)
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    runCatching {
+                                        com.shvya.callintelligence.calls.RecorderController
+                                            .recover(this@MainActivity, accountId)
+                                    }
+                                }
+                            }.show()
+                    } else {
+                        recorderPrefs.edit().putBoolean("enabled", false).commit()
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                com.shvya.callintelligence.calls.RecorderController.exchange(
+                                    this@MainActivity, accountId, "shutdown",
+                                ) { it.readUTF() }
+                            }
+                        }
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                deviceCard.addView(secondaryButton("Pair this phone").apply {
+                    setOnClickListener {
+                        val form = dialogContent()
+                        val host = field("This phone's IP address")
+                        val pairingPort = field("Pairing port").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+                        val code = field("Six-digit pairing code").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+                        val connectPort = field("Wireless debugging connection port").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+                        form.addView(body("In Developer options, open Wireless debugging and select Pair device with pairing code. Enter both ports from this phone."))
+                        listOf(host, pairingPort, code, connectPort).forEach { form.addView(it) }
+                        val setup = AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Pair Shvya with this phone")
+                            .setView(form).setNegativeButton("Cancel", null)
+                            .setPositiveButton("Pair", null).create()
+                        setup.setOnShowListener {
+                            setup.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val pairingHost = host.text.toString().trim()
+                                val pairPort = pairingPort.text.toString().toIntOrNull() ?: 0
+                                val connect = connectPort.text.toString().toIntOrNull() ?: 0
+                                val pin = code.text.toString().trim()
+                                val button = setup.getButton(AlertDialog.BUTTON_POSITIVE)
+                                button.isEnabled = false
+                                lifecycleScope.launch {
+                                    try {
+                                        val connected = com.shvya.callintelligence.calls.WirelessPairing
+                                            .pairPhone(this@MainActivity, pairingHost, pairPort, pin, connect)
+                                        toast(if (connected) "Phone paired and connection verified" else "Pairing saved. Connection could not be verified.")
+                                        setup.dismiss()
+                                    } catch (exc: kotlinx.coroutines.CancellationException) {
+                                        throw exc
+                                    } catch (_: Exception) {
+                                        toast("Pairing failed. Check this phone's address, ports and current pairing code.")
+                                    } finally {
+                                        code.text.clear()
+                                        button.isEnabled = true
+                                    }
+                                }
+                            }
+                        }
+                        setup.show()
+                    }
+                })
+            }
+            deviceCard.addView(body("Enable recording in your phone's recorder, then select its audio folder. " +
+                "Shvya uploads recordings when the filename contains the caller number and the time and duration match one answered call. " +
+                "Files must be under 16 MB. Other recordings can be attached from call details."))
+            if (accountId != null) {
+                val recordingPrefs = RecordingFolder.preferences(this@MainActivity, accountId)
+                deviceCard.addView(body(recordingPrefs.getString("status", "No recording folder selected").orEmpty()))
+                deviceCard.addView(secondaryButton("Select recording folder").apply {
+                    setOnClickListener {
+                        folderSession = auth.readSession().generation
+                        recordingFolderPicker.launch(null)
+                        dialog.dismiss()
+                    }
+                })
+                if (!recordingPrefs.getString("folder", "").isNullOrBlank()) {
+                    deviceCard.addView(secondaryButton("Check recordings now").apply {
+                        setOnClickListener {
+                            RecordingFolder.schedule(this@MainActivity, accountId)
+                            toast("Recording check requested")
+                        }
+                    })
+                    deviceCard.addView(quietButton("Disconnect recording folder").apply {
+                        setOnClickListener {
+                            recordingPrefs.edit().remove("folder").putString("status", "Recording import disabled").commit()
+                            toast("Recording import disabled")
+                            dialog.dismiss()
+                        }
+                    })
+                }
+            }
             deviceCard.addView(statusLine("Call access", essentialPermissionsGranted()))
             deviceCard.addView(statusLine(
                 if (pendingSyncCount == 0) "All activity synced" else pendingSyncCount.toString() + " items waiting to sync",
@@ -2000,6 +2456,16 @@ class MainActivity : AppCompatActivity() {
             deviceCard.addView(secondaryButton("Sync now").apply {
                 setOnClickListener {
                     requestSync(this)
+                }
+            })
+            deviceCard.addView(secondaryButton("Send diagnostics").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Send diagnostics to Shvya?")
+                        .setMessage("Share app version, call access, device status and sync counts with Shvya support.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Send") { _, _ -> sendDeviceDiagnostics() }
+                        .show()
                 }
             })
             content.addView(deviceCard)
@@ -2015,7 +2481,13 @@ class MainActivity : AppCompatActivity() {
 
             content.addView(space(24))
             content.addView(sectionTitle("Account"))
-            content.addView(body(auth.email.ifBlank { "Signed in to SHVYA" }).apply {
+            val account = data?.optJSONObject("account")
+            val accountDetails = listOf(
+                account?.optString("name").orEmpty(),
+                account?.optString("email").orEmpty().ifBlank { auth.email },
+                account?.optString("organization").orEmpty(),
+            ).filter { it.isNotBlank() }.joinToString("\n")
+            content.addView(body(accountDetails.ifBlank { "Signed in to SHVYA" }).apply {
                 setTextColor(ink)
                 setPadding(0, dp(6), 0, dp(10))
             })
@@ -2030,6 +2502,20 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f
                 setPadding(0, dp(10), 0, dp(6))
             })
+            val release = data?.optJSONObject("release")
+            if (release != null && release.optInt("version_code") > BuildConfig.VERSION_CODE) {
+                val download = Uri.parse(release.optString("download_url"))
+                val origin = Uri.parse(BuildConfig.SHVYA_BASE_URL)
+                if (download.scheme == "https" && download.host == origin.host &&
+                    download.port == origin.port && download.userInfo == null) {
+                    content.addView(secondaryButton("Download SHVYA update").apply {
+                        setOnClickListener {
+                            runCatching { startActivity(Intent(Intent.ACTION_VIEW, download)) }
+                                .onFailure { toast("Could not open the SHVYA download.") }
+                        }
+                    })
+                }
+            }
             content.addView(quietButton("Sign out").apply { setOnClickListener {
                 AlertDialog.Builder(this@MainActivity).setTitle("Sign out?")
                     .setMessage("Call tracking will stop on this device until you sign in again.")

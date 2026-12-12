@@ -17,6 +17,7 @@ from apps.telephony.views.api import (
     CallNotesView,
     CallSettingsView,
     DeviceHeartbeatView,
+    DeviceDiagnosticsView,
     DeviceRegistrationView,
 )
 
@@ -29,6 +30,7 @@ urlpatterns = [
     path("leads/<uuid:lead_id>/", MobileLeadDetailView.as_view(), name="call-mobile-lead-detail"),
     path("devices/register/", DeviceRegistrationView.as_view(), name="call-device-register"),
     path("devices/heartbeat/", DeviceHeartbeatView.as_view(), name="call-device-heartbeat"),
+    path("devices/diagnostics/", DeviceDiagnosticsView.as_view(), name="call-device-diagnostics"),
     path("events/", CallEventView.as_view(), name="call-event-ingest"),
     path("calls/", CallCollectionView.as_view(), name="call-api-list"),
     path("calls/<uuid:call_id>/", CallDetailView.as_view(), name="call-api-detail"),

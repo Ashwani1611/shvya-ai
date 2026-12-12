@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.shvya.callintelligence.calls.WhatsAppCallListener
 import com.shvya.callintelligence.net.ApiClient
 import com.shvya.callintelligence.net.AuthStore
 
@@ -15,6 +16,7 @@ class HeartbeatWorker(
         val auth = AuthStore(applicationContext)
         if (!auth.canTrack()) return Result.success()
         val session = auth.readSession()
+        WhatsAppCallListener.recover(applicationContext)
         return try {
             val api = ApiClient(applicationContext, session)
             val registration = api.registerDevice()

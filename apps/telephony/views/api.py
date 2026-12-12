@@ -1,9 +1,12 @@
 import json
+import hashlib
 import uuid
 from datetime import timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.core.files.base import ContentFile
+from django.urls import reverse
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -28,10 +31,12 @@ from services.crm.lead_transition import (
 from ..models import (
     CallAppRelease,
     CallDevice,
+    CallDeviceDiagnostic,
     CallDisposition,
     CallEvent,
     CallIntelligenceResult,
     CallRecord,
+    CallRecording,
 )
 from ..services import (
     get_call_dispositions,
@@ -93,6 +98,7 @@ def serialize_call(call):
         "phone_number": call.phone_number,
         "contact_name": call.contact_name,
         "direction": call.direction,
+        "timing_source": "notification_observed" if call.sub_status == "notification_observed" else "call_record",
         "status": call.status,
         "started_at": call.started_at.isoformat() if call.started_at else None,
         "answered_at": call.answered_at.isoformat() if call.answered_at else None,
@@ -100,8 +106,8 @@ def serialize_call(call):
         "ring_duration_seconds": call.ring_duration_seconds,
         "talk_duration_seconds": call.talk_duration_seconds,
         "total_duration_seconds": call.total_duration_seconds,
-        "recording_url": call.recording_url,
-        "recording_status": call.recording_status,
+        "recording_url": call.playable_recording_url,
+        "recording_status": call.recording_status if call.status == CallRecord.Status.ANSWERED else "",
         "transcript_status": call.transcript_status,
         "transcript": call.transcript,
         "transcript_speakers": call.transcript_speakers,
@@ -205,6 +211,47 @@ class DeviceHeartbeatView(APIView):
         return Response({"ok": True})
 
 
+class DeviceDiagnosticsView(APIView):
+    def post(self, request):
+        user = _user(request)
+        device = CallDevice.objects.filter(
+            organization=user.organization, user=user, is_active=True,
+            device_id=str(request.data.get("device_id") or "")[:128],
+        ).first()
+        if device is None:
+            return Response({"detail": "Device is not registered."}, status=404)
+
+        snapshot = {
+            key: request.data[key]
+            for key in ("call_access", "notification_access", "battery_exempt", "storage_ready")
+            if type(request.data.get(key)) is bool
+        }
+        for key in ("pending_calls", "failed_calls"):
+            value = request.data.get(key)
+            if type(value) is int and 0 <= value <= 1_000_000:
+                snapshot[key] = value
+        snapshot["app_version"] = device.app_version
+        tracking_status = request.data.get("whatsapp_tracking_status")
+        if tracking_status in ("off", "tracking", "caller_number_unavailable", "direction_unavailable", "call_end_unavailable", "save_failed"):
+            snapshot["whatsapp_tracking_status"] = tracking_status
+        recorder_status = request.data.get("recorder_status")
+        if recorder_status in (
+            "disabled", "ready", "recording", "capture_unavailable", "capture_failed",
+            "interrupted_recording", "recording_size_limit", "storage_queue_full",
+            "reconnect_required", "recording_needs_review", "collection_retry", "background_service_paused",
+        ):
+            snapshot["recorder_status"] = recorder_status
+        pairing_status = request.data.get("pairing_status")
+        if pairing_status in ("not_paired", "pairing", "paired", "connection_failed", "cancelled", "pairing_failed"):
+            snapshot["pairing_status"] = pairing_status
+        whatsapp_status = request.data.get("whatsapp_status")
+        if whatsapp_status in ("off", "permission_required", "active", "paused", "unsupported", "work_profile"):
+            snapshot["whatsapp_status"] = whatsapp_status
+        snapshot["android_version"] = device.android_version
+        report = CallDeviceDiagnostic.objects.create(device=device, snapshot=snapshot)
+        return Response({"diagnostic_id": str(report.id)}, status=201)
+
+
 class CallEventView(APIView):
     def post(self, request):
         try:
@@ -286,7 +333,8 @@ class CallCollectionView(APIView):
             page = max(1, int(request.query_params.get("page", 1)))
         except (TypeError, ValueError):
             return Response({"detail": "Invalid page."}, status=400)
-        stats = qs.aggregate(
+        stats_qs = qs.filter(lead__isnull=False) if request.query_params.get("stats_leads_only") == "1" else qs
+        stats = stats_qs.aggregate(
             total=Count("id"), incoming=Count("id", filter=Q(direction="incoming")),
             outgoing=Count("id", filter=Q(direction="outgoing")),
             missed=Count("id", filter=Q(status="missed")),
@@ -302,16 +350,67 @@ class CallCollectionView(APIView):
 
 
 class CallMediaView(APIView):
+    def post(self, request, call_id):
+        user = _user(request)
+        upload = request.FILES.get("audio")
+        if upload is None or upload.size > 16 * 1024 * 1024:
+            return Response({"detail": "Supply an audio file up to 16 MB."}, status=400)
+        audio = upload.read(16 * 1024 * 1024 + 1)
+        if not audio or len(audio) > 16 * 1024 * 1024:
+            return Response({"detail": "Supply an audio file up to 16 MB."}, status=400)
+        if audio.startswith(b"RIFF") and audio[8:12] == b"WAVE":
+            mime = "audio/wav"
+        elif audio[4:8] == b"ftyp":
+            mime = "audio/mp4"
+        elif audio.startswith(b"OggS"):
+            mime = "audio/ogg"
+        elif audio.startswith(b"#!AMR"):
+            mime = "audio/amr"
+        elif audio.startswith(b"ID3") or (len(audio) > 1 and audio[0] == 255 and audio[1] & 224 == 224):
+            mime = "audio/mpeg"
+        else:
+            return Response({"detail": "Unsupported audio format."}, status=400)
+        digest = hashlib.sha256(audio).hexdigest()
+        stored = None
+        try:
+            with transaction.atomic():
+                call = _call_queryset(user).select_for_update(of=("self",)).filter(pk=call_id).first()
+                if call is None:
+                    return Response({"detail": "Call not found."}, status=404)
+                if call.status != CallRecord.Status.ANSWERED:
+                    return Response({"detail": "Recordings require an answered call."}, status=400)
+                existing = CallRecording.objects.filter(call=call).first()
+                if existing and existing.sha256 != digest:
+                    return Response({"detail": "This call already has a different recording."}, status=409)
+                if existing is None:
+                    stored = CallRecording(call=call, sha256=digest, content_type=mime)
+                    stored.file.save("audio", ContentFile(audio), save=False)
+                    stored.save()
+                call.recording_url = request.build_absolute_uri(reverse(
+                    "call-intelligence-recording", args=[call.id],
+                ))
+                call.recording_status = "ready"
+                call.save(update_fields=["recording_url", "recording_status", "updated_at"])
+        except Exception:
+            if stored is not None and stored.file.name:
+                stored.file.storage.delete(stored.file.name)
+            raise
+        return Response({"ok": True, "call": serialize_call(call)})
+
+    @transaction.atomic
     def patch(self, request, call_id):
         user = _user(request)
-        call = _call_queryset(user).filter(pk=call_id).first()
+        call = _call_queryset(user).select_for_update(of=("self",)).filter(pk=call_id).first()
         if call is None:
             return Response({"detail": "Call not found."}, status=404)
 
         changed = []
         events = []
         if "recording_url" in request.data:
-            call.recording_url = str(request.data.get("recording_url") or "").strip()[:1000]
+            recording_url = str(request.data.get("recording_url") or "").strip()[:1000]
+            if recording_url and call.status != CallRecord.Status.ANSWERED:
+                return Response({"detail": "Recordings require an answered call."}, status=400)
+            call.recording_url = recording_url
             call.recording_status = str(
                 request.data.get("recording_status") or (
                     "ready" if call.recording_url else ""
@@ -503,6 +602,8 @@ class CallAnalyticsView(APIView):
             qs = qs.filter(ended_at__gte=timezone.now() - timedelta(days=30))
         if params.get("mine") == "1":
             qs = qs.filter(user=user)
+        if params.get("stats_leads_only") == "1":
+            qs = qs.filter(lead__isnull=False)
         stats = call_metrics(qs)
         return Response({"window_days": None if params.get("date_from") or params.get("date_to") else 30, "stats": stats, "agents": team_metrics(qs)})
 
@@ -515,6 +616,11 @@ class CallSettingsView(APIView):
         dispositions = get_call_dispositions(user.organization)
         return Response({
             "can_edit": user.role == User.Role.ADMIN,
+            "account": {
+                "name": user.name,
+                "email": user.email,
+                "organization": user.organization.name,
+            },
             "enabled": settings_obj.enabled,
             "auto_create_answered_incoming": settings_obj.auto_create_answered_incoming,
             "auto_create_answered_outgoing": settings_obj.auto_create_answered_outgoing,
@@ -894,7 +1000,8 @@ class MobileTodayView(APIView):
             calls = calls.filter(user=user)
         reminders = _reminders(user).filter(status="pending")
         accessible_leads = _mobile_leads(user)
-        stats = calls.aggregate(
+        stats_calls = calls.filter(lead__isnull=False) if request.query_params.get("stats_leads_only") == "1" else calls
+        stats = stats_calls.aggregate(
             total=Count("id"),
             answered=Count("id", filter=Q(status="answered")),
             missed=Count("id", filter=Q(status="missed")),
@@ -907,7 +1014,7 @@ class MobileTodayView(APIView):
             ).count(),
             overdue=reminders.filter(due_at__lt=now).count(),
             new_leads=accessible_leads.filter(created_at__date=today).count(),
-            missed_needing_action=calls.filter(
+            missed_needing_action=stats_calls.filter(
                 status="missed", disposition=""
             ).count(),
         )
