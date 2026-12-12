@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.organizations.models import Organization
+from apps.support.storage import private_storage
 
 
 class CallIntelligenceSettings(models.Model):
@@ -150,6 +151,25 @@ class CallDevice(models.Model):
         return self.name or f"{self.user} — {self.device_id}"
 
 
+class CallDeviceDiagnostic(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    device = models.ForeignKey(CallDevice, on_delete=models.CASCADE)
+    snapshot = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+def recording_upload_path(instance, filename):
+    return f"call-recordings/{instance.call.organization_id}/{instance.call_id}/{uuid.uuid4().hex}"
+
+
+class CallRecording(models.Model):
+    call = models.OneToOneField("CallRecord", on_delete=models.CASCADE, related_name="uploaded_recording")
+    file = models.FileField(storage=private_storage, upload_to=recording_upload_path)
+    sha256 = models.CharField(max_length=64)
+    content_type = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class CallRecord(models.Model):
     class AnalysisStatus(models.TextChoices):
         NOT_REQUESTED = "not_requested", "Add notes"
@@ -162,10 +182,13 @@ class CallRecord(models.Model):
         ANDROID_SIM = "android_sim", "Android SIM"
         CLOUD = "cloud", "Cloud telephony"
         MANUAL = "manual", "Manual"
+        WHATSAPP = "whatsapp", "WhatsApp"
+        WHATSAPP_BUSINESS = "whatsapp_business", "WhatsApp Business"
 
     class Direction(models.TextChoices):
         INCOMING = "incoming", "Incoming"
         OUTGOING = "outgoing", "Outgoing"
+        UNKNOWN = "unknown", "Unknown"
 
     class Status(models.TextChoices):
         ANSWERED = "answered", "Answered"
@@ -175,6 +198,10 @@ class CallRecord(models.Model):
         NO_ANSWER = "no_answer", "No Answer"
         FAILED = "failed", "Failed"
         UNKNOWN = "unknown", "Unknown"
+
+    @property
+    def playable_recording_url(self):
+        return self.recording_url if self.status == self.Status.ANSWERED else ""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey(

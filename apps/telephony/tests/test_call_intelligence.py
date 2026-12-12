@@ -13,6 +13,7 @@ from apps.crm.models import Lead, LeadReminder, Pipeline
 from apps.organizations.models import Organization
 from apps.telephony.models import (
     CallDevice,
+    CallDeviceDiagnostic,
     CallDisposition,
     CallEvent,
     CallIntelligenceSettings,
@@ -104,6 +105,56 @@ class CallIntelligenceTests(TestCase):
         self.assertEqual(first["call"].id, second["call"].id)
         self.assertEqual(CallEvent.objects.count(), 1)
         self.assertEqual(CallRecord.objects.count(), 1)
+        self.assertEqual(Lead.objects.count(), 1)
+
+    def test_whatsapp_unknown_direction_does_not_create_an_outgoing_lead(self):
+        result = ingest_call_event(user=self.user, payload=self.payload(
+            source="whatsapp", direction="unknown", sub_status="notification_observed",
+        ))
+        self.assertEqual(result["call"].direction, "unknown")
+        self.assertFalse(result["lead_created"])
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_uncertain_whatsapp_outcome_does_not_create_a_no_response_crm_call(self):
+        lead = Lead.objects.create(
+            organization=self.org, pipeline=self.pipeline, stage=self.stage,
+            name="Existing lead", phone="+919876543210",
+        )
+        result = ingest_call_event(user=self.user, payload=self.payload(
+            source="whatsapp", direction="unknown", status="unknown",
+            sub_status="notification_observed", talk_duration_seconds=0, answered_at=None,
+        ))
+        self.assertEqual(result["call"].lead_id, lead.id)
+        self.assertIsNone(result["call"].crm_call_id)
+
+    def test_late_unknown_whatsapp_event_cannot_erase_confirmed_missed_outcome(self):
+        missed = self.payload(
+            source="whatsapp", direction="incoming", status="missed", event_type="missed",
+            sub_status="notification_observed", talk_duration_seconds=0, answered_at=None,
+        )
+        call = ingest_call_event(user=self.user, payload=missed)["call"]
+        uncertain = dict(missed, event_uuid=str(uuid.uuid4()), direction="unknown",
+                         status="unknown", event_type="completed")
+        ingest_call_event(user=self.user, payload=uncertain)
+        call.refresh_from_db()
+        self.assertEqual(call.status, "missed")
+        self.assertEqual(call.direction, "incoming")
+
+    def test_whatsapp_missed_calls_use_device_and_share_the_existing_lead(self):
+        for source in (CallRecord.Source.WHATSAPP, CallRecord.Source.WHATSAPP_BUSINESS):
+            with self.subTest(source=source):
+                payload = self.payload(
+                    source=source, status="missed", event_type="missed",
+                    answered_at=None, talk_duration_seconds=0, total_duration_seconds=0,
+                )
+                call = ingest_call_event(user=self.user, payload=payload)["call"]
+                duplicate = ingest_call_event(user=self.user, payload=payload)
+                self.assertEqual(call.source, source)
+                self.assertEqual(call.device.device_id, "android-001")
+                self.assertEqual(call.phone_number, "+919876543210")
+                self.assertEqual(call.status, "missed")
+                self.assertEqual(duplicate["call"].id, call.id)
+        self.assertEqual(CallRecord.objects.count(), 2)
         self.assertEqual(Lead.objects.count(), 1)
 
     def test_existing_lead_is_reused_not_duplicated(self):
@@ -200,6 +251,94 @@ class CallIntelligenceApiTests(TestCase):
         self.assertEqual(device.organization_id, self.org.id)
         self.assertEqual(device.user_id, self.user.id)
 
+
+    def test_diagnostics_are_bound_to_the_signed_in_device_and_redacted(self):
+        device = register_device(
+            user=self.user, payload={"device_id": "diagnostics-phone"},
+        )
+        url = "/api/v1/call-intelligence/devices/diagnostics/"
+        response = self.client.post(url, {
+            "device_id": device.device_id,
+            "call_access": True,
+            "pending_calls": 3,
+            "pairing_status": "pairing_failed",
+            "recorder_status": "capture_unavailable",
+            "whatsapp_tracking_status": "caller_number_unavailable",
+            "pairing_code": "123456",
+            "phone_number": "+919876543210",
+            "raw_log": "private device log",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        report = CallDeviceDiagnostic.objects.get(pk=response.json()["diagnostic_id"])
+        self.assertEqual(report.device, device)
+        self.assertEqual(report.snapshot["pending_calls"], 3)
+        self.assertIs(report.snapshot["call_access"], True)
+        self.assertNotIn("phone_number", report.snapshot)
+        self.assertNotIn("raw_log", report.snapshot)
+        self.assertEqual(report.snapshot["pairing_status"], "pairing_failed")
+        self.assertEqual(report.snapshot["recorder_status"], "capture_unavailable")
+        self.assertEqual(report.snapshot["whatsapp_tracking_status"], "caller_number_unavailable")
+        self.assertNotIn("pairing_code", report.snapshot)
+
+        other_user = User.objects.create_user(
+            email="diagnostic-other@example.com", name="Other agent",
+            organization=self.org, password="secret123",
+        )
+        self.client.force_authenticate(other_user)
+        response = self.client.post(url, {"device_id": device.device_id}, format="json")
+        self.assertEqual(response.status_code, 404, response.content)
+        self.assertEqual(CallDeviceDiagnostic.objects.count(), 1)
+
+    def test_recording_upload_is_private_and_idempotent(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.telephony.models import CallRecording
+        call = CallRecord.objects.create(
+            organization=self.org, user=self.user, source_call_id="upload-test",
+            phone_number="+919876543210", direction="incoming", status="answered",
+        )
+        audio = b"RIFF" + b"\x00" * 4 + b"WAVE" + b"audio-test"
+        field = CallRecording._meta.get_field("file")
+        from django.core.files.storage import FileSystemStorage
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(field, "storage", FileSystemStorage(location=directory)):
+                for _ in range(2):
+                    response = self.client.post(
+                        f"/api/v1/call-intelligence/calls/{call.id}/media/",
+                        {"audio": SimpleUploadedFile("call.wav", audio, content_type="audio/wav")},
+                        format="multipart",
+                    )
+                    self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(CallRecording.objects.filter(call=call).count(), 1)
+                call.refresh_from_db()
+                self.assertIn(f"/calls/{call.id}/recording/", call.recording_url)
+                call.status = "missed"
+                call.save(update_fields=["status"])
+                response = self.client.post(
+                    f"/api/v1/call-intelligence/calls/{call.id}/media/",
+                    {"audio": SimpleUploadedFile("call.wav", audio)}, format="multipart",
+                )
+                self.assertEqual(response.status_code, 400)
+
+    def test_recording_media_requires_answered_call_and_allows_long_calls(self):
+        for call_status in (CallRecord.Status.MISSED, CallRecord.Status.NO_ANSWER, CallRecord.Status.ANSWERED):
+            with self.subTest(call_status=call_status):
+                call = CallRecord.objects.create(
+                    organization=self.org, user=self.user,
+                    source=CallRecord.Source.CLOUD, source_call_id=f"media-{call_status}",
+                    phone_number="+919876543210", direction=CallRecord.Direction.INCOMING,
+                    status=call_status,
+                    talk_duration_seconds=420 if call_status == CallRecord.Status.ANSWERED else 0,
+                )
+                recording_url = "https://example.com/recording.mp3"
+                response = self.client.patch(
+                    f"/api/v1/call-intelligence/calls/{call.id}/media/",
+                    {"recording_url": recording_url}, format="json",
+                )
+                answered = call_status == CallRecord.Status.ANSWERED
+                self.assertEqual(response.status_code, 200 if answered else 400, response.content)
+                call.refresh_from_db()
+                self.assertEqual(call.playable_recording_url, recording_url if answered else "")
 
     def test_dispositions_are_tenant_scoped_and_customizable(self):
         response = self.client.get("/api/v1/call-intelligence/dispositions/")

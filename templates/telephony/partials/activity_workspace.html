@@ -51,7 +51,7 @@
             </dl></section>
             <section data-ci-intelligence aria-live="polite">{% include "telephony/partials/intelligence_detail.html" %}</section>
           </div>
-          {% if call.recording_url or call.transcript %}<div class="ci-media-card"><div><div class="ci-detail-label">Conversation evidence</div>{% if call.recording_url %}<a href="{{ call.recording_url }}" target="_blank" rel="noopener" class="ci-media-link"><i class="ti ti-player-play"></i> Open recording</a>{% endif %}</div>
+          {% if call.playable_recording_url or call.transcript %}<div class="ci-media-card"><div><div class="ci-detail-label">Conversation evidence</div>{% if call.playable_recording_url %}<a href="{{ call.playable_recording_url }}" target="_blank" rel="noopener" class="ci-media-link"><i class="ti ti-player-play"></i> Open recording</a>{% endif %}</div>
             {% if call.transcript %}<details class="ci-transcript"><summary><i class="ti ti-file-text"></i> View transcript</summary><pre>{{ call.transcript }}</pre></details>{% endif %}
           </div>{% endif %}
           <form class="ci-post-call-form" method="post" action="{% url 'call-intelligence-call-action' call.id %}">

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import com.shvya.callintelligence.calls.CallTrackingService
+import com.shvya.callintelligence.calls.WhatsAppCallListener
 import androidx.work.WorkManager
 import android.content.pm.PackageManager
 import android.os.Build
@@ -123,6 +124,11 @@ class ApiClient(private val context: Context, private val expectedSession: Sessi
             .put("event_uuid", call.eventUuid)
             .put("device_id", deviceId())
             .put("source_call_id", call.sourceCallId)
+            .put("sub_status", if (call.sourceCallId.startsWith("whatsapp")) "notification_observed" else "")
+            .put("source", when (val prefix = call.sourceCallId.substringBefore(':')) {
+                "whatsapp", "whatsapp_business" -> prefix
+                else -> "android_sim"
+            })
             .put("sim_account_id", call.simAccountId)
             .put("phone_number", call.phoneNumber)
             .put("raw_phone_number", call.rawPhoneNumber)
@@ -204,6 +210,16 @@ class ApiClient(private val context: Context, private val expectedSession: Sessi
 
         return JSONObject()
             .put("read_phone_state", granted(Manifest.permission.READ_PHONE_STATE))
+            .put("whatsapp_status", WhatsAppCallListener.status(context))
+            .put("pairing_status", com.shvya.callintelligence.calls.WirelessPairing.status(context))
+            .put("whatsapp_tracking_status", auth.accountId()?.let {
+                com.shvya.callintelligence.calls.RecorderController.preferences(context, it)
+                    .getString("whatsapp_tracking_status", "off")
+            } ?: "off")
+            .put("recorder_status", auth.accountId()?.let {
+                com.shvya.callintelligence.calls.RecorderController.preferences(context, it)
+                    .getString("status", "disabled")
+            } ?: "disabled")
             .put("read_call_log", granted(Manifest.permission.READ_CALL_LOG))
             .put("read_contacts", granted(Manifest.permission.READ_CONTACTS))
             .put(
@@ -229,7 +245,10 @@ class ApiClient(private val context: Context, private val expectedSession: Sessi
             connection.connectTimeout = 15000
             connection.readTimeout = 20000
             connection.doOutput = method != "GET"
-            connection.setRequestProperty("Content-Type", "application/json")
+            val audio = payload.optString("audio_base64").takeIf { it.isNotBlank() }
+            val boundary = "shvya-" + java.util.UUID.randomUUID().toString()
+            connection.setRequestProperty("Content-Type",
+                if (audio == null) "application/json" else "multipart/form-data; boundary=$boundary")
             connection.setRequestProperty("Accept", "application/json")
             if (authorized) {
                 if (accessToken.isNotBlank()) {
@@ -237,7 +256,14 @@ class ApiClient(private val context: Context, private val expectedSession: Sessi
                 }
             }
             if (method != "GET") connection.outputStream.use { stream ->
-                stream.write(payload.toString().toByteArray(Charsets.UTF_8))
+                if (audio == null) {
+                    stream.write(payload.toString().toByteArray(Charsets.UTF_8))
+                } else {
+                    stream.write(("--$boundary\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"recording\"\r\n" +
+                        "Content-Type: application/octet-stream\r\n\r\n").toByteArray(Charsets.UTF_8))
+                    stream.write(android.util.Base64.decode(audio, android.util.Base64.NO_WRAP))
+                    stream.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+                }
             }
             val code = connection.responseCode
             val input = if (code in 200..299) connection.inputStream else connection.errorStream

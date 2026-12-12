@@ -3,6 +3,7 @@ from django.contrib import admin
 from .models import (
     CallAppRelease,
     CallDevice,
+    CallDeviceDiagnostic,
     CallDisposition,
     CallEvent,
     CallIntelligenceResult,
@@ -36,6 +37,17 @@ class CallDeviceAdmin(admin.ModelAdmin):
     )
     list_filter = ("is_active", "organization")
     search_fields = ("name", "device_id", "user__email", "organization__name")
+
+
+@admin.register(CallDeviceDiagnostic)
+class CallDeviceDiagnosticAdmin(admin.ModelAdmin):
+    list_display = ("id", "device", "created_at")
+    search_fields = ("=id", "device__organization__name")
+    readonly_fields = ("id", "device", "snapshot", "created_at")
+    ordering = ("-created_at",)
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(CallRecord)

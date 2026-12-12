@@ -45,8 +45,12 @@ class PhoneStateReceiver : BroadcastReceiver() {
             }
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 state.offhookAt = now
+                val recording = java.util.UUID.randomUUID().toString()
+                state.recordingId = recording
+                RecorderEvents.start(context, recording, "android_sim")
             }
             TelephonyManager.EXTRA_STATE_IDLE -> {
+                if (state.recordingId.isNotBlank()) RecorderEvents.stop(context, state.recordingId)
                 val ringAt = state.ringingAt
                 val offhookAt = state.offhookAt
                 val ringMillis = when {
