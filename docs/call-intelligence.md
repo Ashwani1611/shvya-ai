@@ -115,12 +115,16 @@ Pipeline, stage and attribute validation remain backend-owned and tenant scoped.
 
 ## Production domain migration compatibility
 
-Previously installed APKs may still have `https://dashboard.shvya-ai.com/` compiled
-as their API origin. Production Nginx therefore proxies legacy `/api/` requests
-directly to Django instead of redirecting them. This preserves POST methods and JSON
-request bodies for sign-in, token refresh, device registration and call sync while
-normal browser traffic on the legacy hostname continues to redirect to
-`https://shvya-ai.com/`.
+Production and new Android builds use `https://shvya-ai.in/`. Nginx serves TLS for
+this canonical host using an existing, unexpired certificate whose private key
+matches. Deployment checks that certificate before restarting application services.
+HTTP redirects use 308 to preserve request methods and bodies.
+
+Previously published APKs may still contain a `.com` API origin. Moving the website
+does not rewrite an installed APK. Those installations need a new signed build;
+legacy HTTPS origins require their own valid certificates and are not provided by
+this configuration. Publishing the new Android binary remains a separate step
+requiring a signing identity.
 
 ## Android session and sync recovery (v1.6)
 

@@ -20,7 +20,7 @@ android {
         buildConfigField(
             "String",
             "SHVYA_BASE_URL",
-            "\"https://shvya-ai.com/\""
+            "\"https://shvya-ai.in/\""
         )
     }
 

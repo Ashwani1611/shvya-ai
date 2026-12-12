@@ -10,7 +10,7 @@ from apps.core.marketing_context import marketing_context
 
 @override_settings(GOOGLE_ANALYTICS_ID='G-TEST123', DEBUG=False, ALLOWED_HOSTS=['*'])
 class MarketingAnalyticsTests(SimpleTestCase):
-    def request(self, path='/', host='shvya-ai.com'):
+    def request(self, path='/', host='shvya-ai.in'):
         request = RequestFactory().get(path, HTTP_HOST=host)
         request.resolver_match = resolve(request.path)
         request.user = SimpleNamespace(is_authenticated=False)

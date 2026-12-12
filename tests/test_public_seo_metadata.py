@@ -28,7 +28,7 @@ class PublicSeoMetadataTests(SimpleTestCase):
                 self.assertIn(page['title'], soup.select_one('meta[property="og:title"]')['content'])
                 graph = json.loads(soup.select_one('script[type="application/ld+json"]').string)['@graph']
                 breadcrumb = next(node for node in graph if node['@type'] == 'BreadcrumbList')
-                self.assertEqual(breadcrumb['itemListElement'][-1]['item'], 'https://shvya-ai.com' + page['url'])
+                self.assertEqual(breadcrumb['itemListElement'][-1]['item'], 'https://shvya-ai.in' + page['url'])
 
     def test_documentation_search_is_noindex_but_article_queries_remain_indexable(self):
         for url, expected in [('/docs/?q=whatsapp', 'noindex'), ('/docs/?topic=playbooks&q=whatsapp', 'index')]:
@@ -48,10 +48,10 @@ class PublicSeoMetadataTests(SimpleTestCase):
     def test_social_fallback_preserves_editorial_image_and_preview_noindex(self):
         request = RequestFactory().get('/blog/example/')
         context = marketing_context(request)
-        for image in ('', 'https://shvya-ai.com/blog/images/editorial/'):
+        for image in ('', 'https://shvya-ai.in/blog/images/editorial/'):
             html = render_to_string('blog/public/base.html', {
                 **context, 'preview': True,
-                'seo': {'title': 'Preview', 'description': 'Draft', 'canonical': 'https://shvya-ai.com/blog/example/',
+                'seo': {'title': 'Preview', 'description': 'Draft', 'canonical': 'https://shvya-ai.in/blog/example/',
                         'robots': 'noindex, nofollow', 'image': image},
             })
             soup = BeautifulSoup(html, 'html.parser')
@@ -60,7 +60,7 @@ class PublicSeoMetadataTests(SimpleTestCase):
             self.assertFalse(soup.select('script[type="application/ld+json"]'))
 
     def test_collection_schema_keeps_page_canonical_and_escapes_category_names(self):
-        canonical = 'https://shvya-ai.com/blog/category/crm/?page=2'
+        canonical = 'https://shvya-ai.in/blog/category/crm/?page=2'
         data = listing_schema('CRM | Page 2', 'CRM guides', canonical, 'CRM </script>')
         self.assertNotIn('</script>', data)
         graph = json.loads(data)['@graph']
