@@ -64,7 +64,7 @@ ALLOWED_HOSTS = config(
 OPERATIONS_PUBLIC_ORIGIN = str(
     config(
         "OPERATIONS_PUBLIC_ORIGIN",
-        default="https://shvya-ai.com",
+        default="https://shvya-ai.in",
     )
 ).strip().rstrip("/")
 
@@ -81,7 +81,7 @@ GOOGLE_SITE_VERIFICATION = str(config("GOOGLE_SITE_VERIFICATION", default="")).s
 
 # Canonical marketing origin is configuration-owned, never derived from Host.
 BLOG_PUBLIC_ORIGIN = str(
-    config("BLOG_PUBLIC_ORIGIN", default="https://shvya-ai.com")
+    config("BLOG_PUBLIC_ORIGIN", default="https://shvya-ai.in")
 ).strip().rstrip("/")
 
 

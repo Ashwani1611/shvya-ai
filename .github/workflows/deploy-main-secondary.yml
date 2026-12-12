@@ -137,6 +137,12 @@ jobs:
 
             mkdir -p "$APP_DIR/staticfiles" "$APP_DIR/media" "$APP_DIR/backups"
 
+            # Staging advertises its own hostname, but Operations uses the
+            # same global production issuer validated by inherited prod.py.
+            sed -i -E '/^[[:space:]]*(export[[:space:]]+)?OPERATIONS_PUBLIC_ORIGIN[[:space:]]*=/d' .env.staging
+            printf '\nOPERATIONS_PUBLIC_ORIGIN=https://shvya-ai.in\n' >> .env.staging
+            chmod 600 .env.staging
+
             echo "Validating isolated Compose configuration..."
             $COMPOSE config --quiet
 

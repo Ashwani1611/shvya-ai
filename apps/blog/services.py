@@ -136,7 +136,7 @@ def normalize_snapshot(data):
         if not url or not url.startswith(("https://", "http://")):
             raise ValidationError({"author_url": "Use a complete HTTP or HTTPS author profile URL."})
     if snapshot["canonical_url"]:
-        origin = urlsplit(getattr(settings, "BLOG_PUBLIC_ORIGIN", "https://shvya-ai.com"))
+        origin = urlsplit(getattr(settings, "BLOG_PUBLIC_ORIGIN", "https://shvya-ai.in"))
         try:
             url = urlsplit(snapshot["canonical_url"])
         except ValueError as exc:

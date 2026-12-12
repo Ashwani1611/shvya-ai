@@ -88,7 +88,7 @@ def marketing_context(request):
         ))
     )
     if (route not in PUBLIC_ROUTES or private_visitor or settings.DEBUG
-            or request.get_host().split(":")[0] not in {"shvya-ai.com", "www.shvya-ai.com"}):
+            or request.get_host().split(":")[0] not in {"shvya-ai.in", "www.shvya-ai.in"}):
         measurement_id = ""
     return {
         **public_page_metadata(request.path),

@@ -35,7 +35,7 @@ def test_consent_controls_network_and_removes_actual_browser_cookies():
                 r.fulfill(content_type='text/html', body=html)
 
         context.route('**/*', route)
-        page.goto('https://shvya-ai.com/signup/complete/?email=private@example.com#token')
+        page.goto('https://shvya-ai.in/signup/complete/?email=private@example.com#token')
         expect(page.get_by_role('button', name='Allow analytics', exact=True)).to_be_visible()
         assert not google_requests
         page.get_by_role('button', name='Decline', exact=True).click()
@@ -48,8 +48,8 @@ def test_consent_controls_network_and_removes_actual_browser_cookies():
         assert 'private' not in payload
         assert '#token' not in payload
         context.add_cookies([
-            {'name': '_ga', 'value': 'test', 'domain': '.shvya-ai.com', 'path': '/'},
-            {'name': '_ga_TEST123', 'value': 'test', 'domain': '.shvya-ai.com', 'path': '/'},
+            {'name': '_ga', 'value': 'test', 'domain': '.shvya-ai.in', 'path': '/'},
+            {'name': '_ga_TEST123', 'value': 'test', 'domain': '.shvya-ai.in', 'path': '/'},
         ])
         page.get_by_role('button', name='Analytics preferences', exact=True).click()
         page.get_by_role('button', name='Decline', exact=True).click()

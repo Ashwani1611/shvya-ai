@@ -77,7 +77,7 @@ def _page_snapshot(page):
     return {
         "id": str(page.id),
         "public_path": reverse("shvya_calendar_public:page", kwargs={"public_id": page.public_id, "slug": page.slug}),
-        "public_url": str(getattr(settings, "SUPPORT_PUBLIC_BASE_URL", "") or "https://shvya-ai.com").rstrip("/") + reverse("shvya_calendar_public:page", kwargs={"public_id": page.public_id, "slug": page.slug}),
+        "public_url": str(getattr(settings, "SUPPORT_PUBLIC_BASE_URL", "") or "https://shvya-ai.in").rstrip("/") + reverse("shvya_calendar_public:page", kwargs={"public_id": page.public_id, "slug": page.slug}),
         "logo_url": page.logo_url,
         "has_uploaded_logo": bool(page.logo_file),
         "accent_color": page.accent_color,
@@ -275,7 +275,7 @@ def probe_calendar_public_https(*, identity, arguments):
     snapshot = _page_snapshot(page)
     url = snapshot["public_url"]
     target = urlsplit(url)
-    approved_hosts = {"shvya-ai.com", "www.shvya-ai.com", "dashboard.shvya-ai.com"}
+    approved_hosts = {"shvya-ai.in", "www.shvya-ai.in", "dashboard.shvya-ai.in"}
     if (target.scheme != "https" or target.hostname not in approved_hosts
             or target.username or target.password or target.port is not None
             or target.query or target.fragment):
