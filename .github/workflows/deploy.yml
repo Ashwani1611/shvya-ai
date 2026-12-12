@@ -202,7 +202,9 @@ jobs:
               lineage="$(basename "$(dirname "$certificate")")"
               case "$lineage" in *[!a-zA-Z0-9._-]*) continue ;; esac
               [ -s "$(dirname "$certificate")/privkey.pem" ] || continue
-              if openssl x509 -in "$certificate" -noout -checkhost shvya-ai.in >/dev/null 2>&1 \
+              # OpenSSL 3.0 can exit zero for a hostname mismatch; verify output too.
+              if LC_ALL=C openssl x509 -in "$certificate" -noout -checkhost shvya-ai.in 2>/dev/null \
+                | grep -Fxq 'Hostname shvya-ai.in does match certificate' \
                 && openssl x509 -in "$certificate" -noout -checkend 3600 >/dev/null 2>&1; then
                 certificate_public_key="$(openssl x509 -in "$certificate" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256)"
                 private_public_key="$(openssl pkey -in "$(dirname "$certificate")/privkey.pem" -passin pass: -pubout -outform DER 2>/dev/null | openssl dgst -sha256)"
