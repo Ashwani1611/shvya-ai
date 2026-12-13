@@ -32,11 +32,16 @@ class TrackingState(
         get() = prefs.getString("last_phone_state", "") ?: ""
         set(value) = prefs.edit().putString("last_phone_state", value).apply()
 
+    var recordingId: String
+        get() = prefs.getString("recording_id", "").orEmpty()
+        set(value) = prefs.edit().putString("recording_id", value).apply()
+
     fun clearSession() {
         prefs.edit()
             .putLong("ringing_at", 0L)
             .putLong("offhook_at", 0L)
             .putString("last_phone_state", "")
+            .remove("recording_id")
             .apply()
     }
 }

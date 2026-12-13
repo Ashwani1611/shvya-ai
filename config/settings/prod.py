@@ -10,11 +10,16 @@ APP_ENV = "production"
 
 # Canonical externally advertised origin for the Operations MCP/OAuth server.
 # This is intentionally pinned in production instead of trusting request Host.
-OPERATIONS_PUBLIC_BASE_URL = "https://shvya-ai.com"
+OPERATIONS_PUBLIC_BASE_URL = "https://shvya-ai.in"
 
-if OPERATIONS_PUBLIC_ORIGIN != "https://shvya-ai.com":
+ALLOWED_HOSTS = list(dict.fromkeys([*ALLOWED_HOSTS, "shvya-ai.in"]))
+CSRF_TRUSTED_ORIGINS = list(
+    dict.fromkeys([*CSRF_TRUSTED_ORIGINS, "https://shvya-ai.in"])
+)
+
+if OPERATIONS_PUBLIC_ORIGIN != "https://shvya-ai.in":
     raise ImproperlyConfigured(
-        "OPERATIONS_PUBLIC_ORIGIN must be https://shvya-ai.com "
+        "OPERATIONS_PUBLIC_ORIGIN must be https://shvya-ai.in "
         "for production Operations MCP/OAuth metadata."
     )
 

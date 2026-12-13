@@ -53,7 +53,7 @@ class VaultClient:
         self.token = os.environ.get("VAULT_TOKEN", "")
         if not re.fullmatch(r"sv_[A-Za-z0-9_-]{40,100}", self.token):
             raise VaultError("Set VAULT_TOKEN to a current sv_ token from the SHVYA administrator.")
-        base = os.environ.get("VAULT_URL", "https://shvya-ai.com").rstrip("/")
+        base = os.environ.get("VAULT_URL", "https://shvya-ai.in").rstrip("/")
         try:
             parsed = urlsplit(base)
         except ValueError:
@@ -266,7 +266,7 @@ def text_input(value=None, filename=None, stdin=False):
 
 
 def parser():
-    result = argparse.ArgumentParser(description=__doc__, epilog="Authentication: VAULT_TOKEN=sv_…; optional VAULT_URL=https://shvya-ai.com. Tokens are never printed or saved.")
+    result = argparse.ArgumentParser(description=__doc__, epilog="Authentication: VAULT_TOKEN=sv_…; optional VAULT_URL=https://shvya-ai.in. Tokens are never printed or saved.")
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="Show section states and outstanding questions")
     pull_parser = commands.add_parser("pull", help="Export Markdown, metadata and protected attachments")

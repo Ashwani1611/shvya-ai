@@ -11,7 +11,7 @@ function harness({consent, lead = false, sharedSession = new Map(), privacy = {}
   const makeButton = value => ({dataset:{analyticsConsent:value}, addEventListener:(_,fn)=>buttons[value]=fn});
   const context = {
     URL, Set, Date, encodeURIComponent, navigator: privacy,
-    location:{origin:'https://shvya-ai.com', pathname:'/book-a-call/', hostname:'shvya-ai.com', search:'?email=secret@example.com&ref=private'},
+    location:{origin:'https://shvya-ai.in', pathname:'/book-a-call/', hostname:'shvya-ai.in', search:'?email=secret@example.com&ref=private'},
     localStorage:storage(local), sessionStorage:storage(sharedSession),
     document:{currentScript:deferred?null:{dataset:{gaId:'G-TEST123'}}, referrer:'https://google.com/search?q=private',
       getElementById:id=>id==='marketing-consent'?banner:{addEventListener:(_,fn)=>buttons.settings=fn},
@@ -44,17 +44,17 @@ test('saved lead counts once across confirmation reloads, without reference leak
   const payload=JSON.stringify(h.context.dataLayer);
   assert.ok(!payload.includes('private'));
   assert.ok(!payload.includes('secret@example'));
-  assert.ok(payload.includes('https://shvya-ai.com/book-a-call/'));
+  assert.ok(payload.includes('https://shvya-ai.in/book-a-call/'));
 });
 test('form attempts do not count as saved leads; consent withdrawal stops events',()=>{
   const h=harness({consent:'granted'});
-  h.events.submit({target:{action:'https://shvya-ai.com/book-a-call/'}});
+  h.events.submit({target:{action:'https://shvya-ai.in/book-a-call/'}});
   assert.equal(h.sent().filter(a=>a[1]==='demo_form_submit').length,1);
   assert.equal(h.sent().filter(a=>a[1]==='generate_lead').length,0);
   h.buttons.denied();
   const count=h.sent().length;
   h.events.scroll();
-  h.events.submit({target:{action:'https://shvya-ai.com/book-a-call/'}});
+  h.events.submit({target:{action:'https://shvya-ai.in/book-a-call/'}});
   assert.equal(h.sent().length,count);
   assert.equal(h.context['ga-disable-G-TEST123'],true);
 });

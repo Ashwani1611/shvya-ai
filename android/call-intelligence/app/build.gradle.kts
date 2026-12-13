@@ -20,7 +20,7 @@ android {
         buildConfigField(
             "String",
             "SHVYA_BASE_URL",
-            "\"https://shvya-ai.com/\""
+            "\"https://shvya-ai.in/\""
         )
     }
 
@@ -57,6 +57,9 @@ android {
 }
 
 dependencies {
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

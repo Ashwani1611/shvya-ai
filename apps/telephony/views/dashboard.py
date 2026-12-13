@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.core.paginator import Paginator
-from django.http import Http404, HttpResponseRedirect, JsonResponse
+from django.http import FileResponse, Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -38,6 +38,22 @@ def _scoped_calls(user):
     if user.role == User.Role.AGENT:
         qs = qs.filter(user=user)
     return qs
+
+
+@crm_login_required
+@require_GET
+def download_call_recording(request, call_id):
+    from ..models import CallRecording
+    call = _scoped_calls(request.user).filter(pk=call_id, status="answered").first()
+    if call is None:
+        raise Http404
+    recording = CallRecording.objects.filter(call=call).first()
+    if recording is None:
+        raise Http404
+    response = FileResponse(recording.file.open("rb"), content_type=recording.content_type)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def _filtered_calls(request, user, *, ignore=()):
@@ -241,7 +257,13 @@ def call_intelligence_dashboard(request):
         "is_admin": user.role == User.Role.ADMIN,
         "call_statuses": CallRecord.Status.choices,
         "call_directions": CallRecord.Direction.choices,
-        "call_sources": [("android_sim", "Android APK · SIM"), ("manual", "CRM · Manual call"), ("cloud", "Cloud · API events")],
+        "call_sources": [
+            ("android_sim", "Android APK · SIM"),
+            ("whatsapp", "WhatsApp"),
+            ("whatsapp_business", "WhatsApp Business"),
+            ("manual", "CRM · Manual call"),
+            ("cloud", "Cloud · API events"),
+        ],
         "source_counts": list(calls.values("source").annotate(total=Count("id")).order_by("source")),
         "call_intents": CallIntelligenceResult.Intent.choices,
     })

@@ -78,13 +78,10 @@ def test_nginx_resolves_web_and_asgi_membership_dynamically(filename):
     assert "proxy_pass $django_ws;" in content
 
 
-def test_legacy_production_hosts_proxy_api_without_redirecting_posts():
+def test_production_tls_uses_only_the_canonical_domain():
     content = (ROOT / "nginx/conf.d/dashboard.conf").read_text(encoding="utf-8")
-    marker = "server_name www.shvya-ai.com dashboard.shvya-ai.com;"
-    start = content.index(marker)
-    end = content.index("\nserver {", start)
-    legacy = content[start:end]
-    assert "location ^~ /api/" in legacy
-    assert "proxy_pass $django_web;" in legacy
-    assert "proxy_set_header Host shvya-ai.com;" in legacy
-    assert "return 301 https://shvya-ai.com$request_uri;" in legacy
+    assert content.count("listen 443 ssl;") == 1
+    assert "server_name shvya-ai.in;" in content
+    assert "/live/shvya-ai.in/fullchain.pem" in content
+    assert "/live/dashboard.shvya-ai.com/" not in content
+    assert "return 308 https://shvya-ai.in$request_uri;" in content

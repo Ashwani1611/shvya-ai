@@ -31,23 +31,23 @@ class MarketingCanonicalTests(SimpleTestCase):
                      '/cookie-policy/', '/refund-policy/'):
             with self.subTest(path=path):
                 self.assertEqual(self.canonical_links('marketing/dark_base.html', path),
-                                 ['https://shvya-ai.com' + path])
+                                 ['https://shvya-ai.in' + path])
 
     def test_features_does_not_duplicate_default_canonical(self):
         self.assertEqual(self.canonical_links('features.html', '/features/'),
-                         ['https://shvya-ai.com/features/'])
+                         ['https://shvya-ai.in/features/'])
 
     def test_blog_retains_its_paginated_canonical(self):
         self.assertEqual(self.canonical_links('blog/public/base.html', '/blog/',
-                         seo={'canonical': 'https://shvya-ai.com/blog/?page=2',
+                         seo={'canonical': 'https://shvya-ai.in/blog/?page=2',
                               'title': 'Blog', 'description': 'Sales guides'}),
-                         ['https://shvya-ai.com/blog/?page=2'])
+                         ['https://shvya-ai.in/blog/?page=2'])
 
     def assert_docs_metadata(self, url, **view_kwargs):
         request = RequestFactory().get(url)
         response = DocumentationView.as_view()(request, **view_kwargs).render()
         soup = BeautifulSoup(response.content, 'html.parser')
-        canonical = 'https://shvya-ai.com/docs/ai-automation/ai-brain/'
+        canonical = 'https://shvya-ai.in/docs/ai-automation/ai-brain/'
         self.assertEqual([tag['href'] for tag in soup.select('link[rel=canonical]')], [canonical])
         self.assertEqual(soup.select_one('meta[property="og:url"]')['content'], canonical)
         self.assertIn('max-image-preview:large', soup.select_one('meta[name=robots]')['content'])

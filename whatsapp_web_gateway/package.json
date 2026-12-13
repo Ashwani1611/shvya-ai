@@ -20,7 +20,8 @@
   },
   "overrides": {
     "whatsapp-web.js": {
-      "puppeteer": "25.10.0"
+      "puppeteer": "26.1.0",
+      "unzipper": "0.12.5"
     }
   }
 }

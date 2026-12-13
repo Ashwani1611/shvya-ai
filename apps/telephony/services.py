@@ -192,6 +192,8 @@ def resolve_default_pipeline_stage(settings_obj):
 def should_auto_create(settings_obj, direction, status):
     if not settings_obj.enabled:
         return False
+    if direction == CallRecord.Direction.UNKNOWN:
+        return False
     if status == CallRecord.Status.ANSWERED:
         return (
             settings_obj.auto_create_answered_incoming
@@ -307,12 +309,17 @@ def _ingest_call_event_atomic(*, user, payload):
     source = _clean_text(payload.get("source"), limit=24) or CallRecord.Source.ANDROID_SIM
     if source not in CallRecord.Source.values:
         raise ValidationError("Unsupported call source.")
+    android_source = source in {
+        CallRecord.Source.ANDROID_SIM,
+        CallRecord.Source.WHATSAPP,
+        CallRecord.Source.WHATSAPP_BUSINESS,
+    }
 
     device_id = _clean_text(payload.get("device_id"), limit=128)
     device = None
-    if source == CallRecord.Source.ANDROID_SIM:
+    if android_source:
         if not device_id:
-            raise ValidationError("device_id is required for Android SIM calls.")
+            raise ValidationError("device_id is required for Android calls.")
         device = (
             CallDevice.objects.select_for_update()
             .filter(organization=user.organization, device_id=device_id, is_active=True)
@@ -343,7 +350,7 @@ def _ingest_call_event_atomic(*, user, payload):
 
     settings_obj = get_call_settings(user.organization)
     normalization_pipeline = settings_obj.default_pipeline
-    if source == CallRecord.Source.ANDROID_SIM:
+    if android_source:
         normalization_pipeline = (
             Pipeline.objects.filter(organization=user.organization, owner=user, is_active=True)
             .order_by("created_at", "id").first() or normalization_pipeline
@@ -358,7 +365,7 @@ def _ingest_call_event_atomic(*, user, payload):
 
     direction = _clean_text(payload.get("direction"), limit=16)
     if direction not in CallRecord.Direction.values:
-        raise ValidationError("direction must be incoming or outgoing.")
+        raise ValidationError("direction must be incoming, outgoing or unknown.")
     call_status = _clean_text(payload.get("status"), limit=20) or CallRecord.Status.UNKNOWN
     if call_status not in CallRecord.Status.values:
         raise ValidationError("Unsupported call status.")
@@ -409,7 +416,7 @@ def _ingest_call_event_atomic(*, user, payload):
     )
     if not record_created:
         if (
-            source == CallRecord.Source.ANDROID_SIM
+            android_source
             and record.device_id
             and device
             and record.device_id != device.id
@@ -423,11 +430,13 @@ def _ingest_call_event_atomic(*, user, payload):
         record.phone_number = phone
         record.raw_phone_number = _clean_text(payload.get("raw_phone_number") or record.raw_phone_number, limit=64)
         record.contact_name = _clean_text(payload.get("contact_name")) or record.contact_name
-        record.direction = direction
+        if direction != CallRecord.Direction.UNKNOWN or record.direction == CallRecord.Direction.UNKNOWN:
+            record.direction = direction
         # Mobile outboxes can deliver ringing/started events after completion.
         # Keep the final outcome and CRM call authoritative in that case.
         if record.ended_at is None or event_type in TERMINAL_EVENTS:
-            record.status = call_status
+            if call_status != CallRecord.Status.UNKNOWN or record.status == CallRecord.Status.UNKNOWN:
+                record.status = call_status
         record.sub_status = _clean_text(payload.get("sub_status"), limit=40) or record.sub_status
         record.started_at = started_at or record.started_at
         record.ringing_at = ringing_at or record.ringing_at
@@ -458,7 +467,7 @@ def _ingest_call_event_atomic(*, user, payload):
     terminal = event_type in TERMINAL_EVENTS
     if lead is None and terminal and should_auto_create(settings_obj, direction, call_status):
         pipeline, stage = (resolve_user_pipeline_stage(user, settings_obj)
-                           if source == CallRecord.Source.ANDROID_SIM
+                           if android_source
                            else resolve_default_pipeline_stage(settings_obj))
         lead = create_lead(
             organization=user.organization,
@@ -474,6 +483,9 @@ def _ingest_call_event_atomic(*, user, payload):
     if lead is not None:
         attach_call_to_lead(record, lead, terminal=terminal, occurred_at=occurred_at)
 
+    if record.status != CallRecord.Status.ANSWERED:
+        record.recording_url = ""
+        record.recording_status = ""
     record.sync_status = "synced"
     record.last_sync_attempt_at = timezone.now()
     record.sync_error_message = ""
@@ -594,6 +606,8 @@ def attach_call_to_lead(record, lead, *, terminal, occurred_at=None):
         raise ValidationError("Call already belongs to another CRM lead.")
     record.lead = lead
     if not terminal:
+        return
+    if record.sub_status == "notification_observed" and record.status == CallRecord.Status.UNKNOWN:
         return
     if record.crm_call_id is None:
         record.crm_call = LeadCall.objects.create(

@@ -28,6 +28,7 @@ class SyncWorker(
         fun stillCurrent() = auth.canTrack() && auth.readSession().generation == sessionGeneration
 
         val dao = AppDatabase.get(applicationContext, accountId).callDao()
+        com.shvya.callintelligence.calls.WhatsAppOutbox.drain(applicationContext, accountId)
         val api = ApiClient(applicationContext, session)
         val registered = try {
             api.registerDevice()
@@ -40,6 +41,7 @@ class SyncWorker(
         ) Result.retry() else Result.success()
 
         var shouldRetry = false
+        var queueAdvanced = false
         dao.pendingQueue(50).forEach { queue ->
             if (!stillCurrent()) return Result.success()
             val call = dao.callById(queue.callLocalId)
@@ -60,8 +62,8 @@ class SyncWorker(
                 if (response.successful) {
                     val remoteId = response.confirmedCallId()
                         ?: throw IOException("SHVYA did not confirm the saved call. Retrying safely.")
-                    dao.updateSyncState(call.id, "synced", queue.retryCount, "", remoteId)
-                    dao.deleteQueue(queue.id)
+                    dao.finishCallSync(queue, "synced", queue.retryCount, "", remoteId, call.eventUuid)
+                    queueAdvanced = true
                     if (remoteId.isNotBlank()) {
                         PostCallNotifier.notifyCaptured(
                             context = applicationContext,
@@ -78,8 +80,8 @@ class SyncWorker(
                     val permanent = response.code in 400..499 &&
                         response.code !in setOf(401, 403, 408, 429)
                     if (permanent) {
-                        dao.updateSyncState(call.id, "failed", retryCount, error, call.remoteCallId)
-                        dao.deleteQueue(queue.id)
+                        dao.finishCallSync(queue, "failed", retryCount, error, call.remoteCallId, call.eventUuid)
+                        queueAdvanced = true
                     } else {
                         dao.updateSyncState(call.id, "pending", retryCount, error, call.remoteCallId)
                         dao.updateQueueRetry(queue.id, retryCount, error)
@@ -129,7 +131,11 @@ class SyncWorker(
                 shouldRetry = true
             }
         }
-        return if (shouldRetry) Result.retry() else Result.success()
+        return if (shouldRetry || (queueAdvanced && dao.pendingQueue(1).isNotEmpty())) {
+            Result.retry()
+        } else {
+            Result.success()
+        }
     }
 
     companion object {

@@ -197,11 +197,43 @@ jobs:
             require_env_secret CREDENTIAL_ENCRYPTION_KEY
             ensure_env_secret WHATSAPP_WEB_GATEWAY_TOKEN
             ensure_env_secret WHATSAPP_WEB_CALLBACK_TOKEN
-            # Set the requested GA4 stream for the live .in site.
+            # Production OAuth metadata is pinned to this origin by prod.py.
+            # Repair stale server values before any management command starts.
+            sed -i -E '/^[[:space:]]*(export[[:space:]]+)?OPERATIONS_PUBLIC_ORIGIN[[:space:]]*=/d' .env
+            printf '\nOPERATIONS_PUBLIC_ORIGIN=https://shvya-ai.in\n' >> .env
+            for public_url_key in BLOG_PUBLIC_ORIGIN SUPPORT_PUBLIC_BASE_URL SALES_PUBLIC_BASE_URL; do
+              sed -i -E "/^[[:space:]]*(export[[:space:]]+)?${public_url_key}[[:space:]]*=/d" .env
+              printf '\n%s=https://shvya-ai.in\n' "$public_url_key" >> .env
+            done
+            # Use the requested GA4 web stream and allow the production .in host.
             set_env_value GOOGLE_ANALYTICS_ID G-3CWTSTCSMN
-            set_env_value BLOG_PUBLIC_ORIGIN https://shvya-ai.in
             set_env_value ALLOWED_HOSTS shvya-ai.in,www.shvya-ai.in,web
             chmod 600 .env
+
+            echo "Checking existing TLS certificate for shvya-ai.in before rollout..."
+            TLS_LINEAGE=""
+            for certificate in nginx/certbot/conf/live/*/fullchain.pem; do
+              [ -f "$certificate" ] || continue
+              lineage="$(basename "$(dirname "$certificate")")"
+              case "$lineage" in *[!a-zA-Z0-9._-]*) continue ;; esac
+              [ -s "$(dirname "$certificate")/privkey.pem" ] || continue
+              # OpenSSL 3.0 can exit zero for a hostname mismatch; verify output too.
+              if LC_ALL=C openssl x509 -in "$certificate" -noout -checkhost shvya-ai.in 2>/dev/null \
+                | grep -Fxq 'Hostname shvya-ai.in does match certificate' \
+                && openssl x509 -in "$certificate" -noout -checkend 3600 >/dev/null 2>&1; then
+                certificate_public_key="$(openssl x509 -in "$certificate" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256)"
+                private_public_key="$(openssl pkey -in "$(dirname "$certificate")/privkey.pem" -passin pass: -pubout -outform DER 2>/dev/null | openssl dgst -sha256)"
+                [ "$certificate_public_key" = "$private_public_key" ] || continue
+                TLS_LINEAGE="$lineage"
+                break
+              fi
+            done
+            if [ -z "$TLS_LINEAGE" ]; then
+              echo "No unexpired certificate for shvya-ai.in exists in nginx/certbot/conf/live."
+              echo "Restore or issue the domain certificate before retrying; services have not been restarted."
+              exit 1
+            fi
+            sed -i "s|/etc/letsencrypt/live/shvya-ai.in/|/etc/letsencrypt/live/${TLS_LINEAGE}/|g" nginx/conf.d/dashboard.conf
 
             echo "Validating Docker Compose configuration..."
             docker compose config --quiet
@@ -379,7 +411,7 @@ jobs:
             public_ready=0
             for attempt in $(seq 1 10); do
               if curl --fail --silent --show-error --max-time 5 \
-                https://shvya-ai.com/health/ready/ >/dev/null; then
+                https://shvya-ai.in/health/ready/ >/dev/null; then
                 public_ready=1
                 echo "Public HTTPS readiness endpoint is healthy."
                 break
@@ -396,19 +428,19 @@ jobs:
             fi
 
             echo "Verifying production Django environment identity..."
-            if ! docker compose exec -T web python -c "from django.conf import settings; assert settings.APP_ENV == 'production', settings.APP_ENV; assert settings.OPERATIONS_PUBLIC_BASE_URL == 'https://shvya-ai.com', settings.OPERATIONS_PUBLIC_BASE_URL"; then
+            if ! docker compose exec -T web python -c "from django.conf import settings; assert settings.APP_ENV == 'production', settings.APP_ENV; assert settings.OPERATIONS_PUBLIC_BASE_URL == 'https://shvya-ai.in', settings.OPERATIONS_PUBLIC_BASE_URL"; then
               echo "Production web container is not using the canonical production settings."
               docker compose logs --tail=100 web
               exit 1
             fi
 
             echo "Verifying public Operations OAuth metadata..."
-            if ! oauth_metadata="$(curl --fail --silent --show-error --max-time 5 https://shvya-ai.com/.well-known/oauth-authorization-server/operations)"; then
+            if ! oauth_metadata="$(curl --fail --silent --show-error --max-time 5 https://shvya-ai.in/.well-known/oauth-authorization-server/operations)"; then
               echo "Could not fetch production Operations OAuth metadata."
               exit 1
             fi
-            if ! printf '%s' "$oauth_metadata" | python3 -c "import json,sys; data=json.load(sys.stdin); base='https://shvya-ai.com'; assert data.get('issuer') == base + '/operations'; assert data.get('authorization_endpoint') == base + '/operations/oauth/authorize'; assert data.get('token_endpoint') == base + '/operations/oauth/token'; assert data.get('registration_endpoint') == base + '/operations/oauth/register'; assert data.get('revocation_endpoint') == base + '/operations/oauth/revoke'"; then
-              echo "Production Operations OAuth metadata is not pinned to shvya-ai.com."
+            if ! printf '%s' "$oauth_metadata" | python3 -c "import json,sys; data=json.load(sys.stdin); base='https://shvya-ai.in'; assert data.get('issuer') == base + '/operations'; assert data.get('authorization_endpoint') == base + '/operations/oauth/authorize'; assert data.get('token_endpoint') == base + '/operations/oauth/token'; assert data.get('registration_endpoint') == base + '/operations/oauth/register'; assert data.get('revocation_endpoint') == base + '/operations/oauth/revoke'"; then
+              echo "Production Operations OAuth metadata is not pinned to shvya-ai.in."
               printf '%s\n' "$oauth_metadata"
               exit 1
             fi
