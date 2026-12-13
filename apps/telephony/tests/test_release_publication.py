@@ -7,7 +7,8 @@ from django.test import TestCase, override_settings
 
 from apps.telephony.models import CallAppRelease
 from apps.telephony.releases import (
-    APK_PATH, APK_SHA256, APK_VERSION_CODE, APK_VERSION_NAME, publish_android_release,
+    APK_PATH, APK_RELEASE_NOTES, APK_SHA256, APK_VERSION_CODE, APK_VERSION_NAME,
+    publish_android_release,
 )
 from apps.telephony.tests import test_mobile_workspace as workspace_fixtures
 from scripts.assemble_android_release import assemble
@@ -37,7 +38,8 @@ class AndroidReleasePublicationTests(TestCase):
         self.assertFalse(self.previous.is_active)
         self.assertEqual(first.sha256, APK_SHA256)
         self.assertFalse(first.is_mandatory)
-        self.assertIn("alongside", first.release_notes)
+        self.assertEqual(first.release_notes, APK_RELEASE_NOTES)
+        self.assertIn("in place with the same signing identity", first.release_notes)
         self.assertEqual(first.download_url, f"https://shvya-ai.com/static/{APK_PATH}")
 
     def test_wrong_public_bytes_leave_current_download_unchanged(self):
