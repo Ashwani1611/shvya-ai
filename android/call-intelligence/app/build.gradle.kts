@@ -4,18 +4,28 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 
+val releaseStore = providers.environmentVariable("SHVYA_ANDROID_KEYSTORE").orNull
+val releaseStorePassword = providers.environmentVariable("SHVYA_ANDROID_STORE_PASSWORD").orNull
+val releaseAlias = providers.environmentVariable("SHVYA_ANDROID_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("SHVYA_ANDROID_KEY_PASSWORD").orNull
+val releaseSigningValues = listOf(releaseStore, releaseStorePassword, releaseAlias, releaseKeyPassword)
+val releaseSigningAvailable = releaseSigningValues.all { !it.isNullOrBlank() }
+require(releaseSigningAvailable || releaseSigningValues.all { it.isNullOrBlank() }) {
+    "Configure all four SHVYA_ANDROID signing environment variables, or leave all unset for an unsigned verification build."
+}
+
 android {
     namespace = "com.shvya.callintelligence"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.shvya.callintelligence"
+        applicationId = "com.shvya.callintelligence.mobile"
         minSdk = 23
         targetSdk = 35
-        // Keep versionCode increasing so existing installations update in place.
-        // v1.6 preserves sessions during sync and refines the mobile workspace.
-        versionCode = 10
-        versionName = "1.6"
+        // New signing identity: installs alongside earlier SHVYA packages.
+        // Preserve this package and signing key for subsequent in-place updates.
+        versionCode = 11
+        versionName = "1.7"
 
         buildConfigField(
             "String",
@@ -28,13 +38,24 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (releaseSigningAvailable) {
+            create("shvyaRelease") {
+                storeFile = file(releaseStore!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".preview"
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseSigningAvailable) signingConfigs.getByName("shvyaRelease") else null
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

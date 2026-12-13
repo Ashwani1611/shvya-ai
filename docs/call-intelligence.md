@@ -123,8 +123,10 @@ HTTP redirects use 308 to preserve request methods and bodies.
 Previously published APKs may still contain a `.com` API origin. Moving the website
 does not rewrite an installed APK. Those installations need a new signed build;
 legacy HTTPS origins require their own valid certificates and are not provided by
-this configuration. Publishing the new Android binary remains a separate step
-requiring a signing identity.
+this configuration. The v1.7 Android release uses a new signing identity and
+package `com.shvya.callintelligence.mobile`, so it installs separately. Sign in
+and grant permissions again, and disable the previous tracker before enabling
+the new one. Preserve the new signing key for subsequent updates.
 
 ## Android session and sync recovery (v1.6)
 

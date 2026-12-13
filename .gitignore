@@ -90,6 +90,9 @@ dmypy.json
 nginx/certbot/
 
 # Android local build products
+!static/downloads/
+static/downloads/*
+!static/downloads/SHVYA-Call-Intelligence-*.apk.xz
 .gradle/
 android/**/build/
 android/**/local.properties

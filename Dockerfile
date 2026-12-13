@@ -26,6 +26,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=${APP_UID}:${APP_GID} . .
+RUN python scripts/assemble_android_release.py
 RUN mkdir -p /app/staticfiles /app/media \
     && chown -R "${APP_UID}:${APP_GID}" /app
 

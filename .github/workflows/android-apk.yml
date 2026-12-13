@@ -37,22 +37,36 @@ jobs:
       - name: Test, lint and build release APK
         run: gradle -p android/call-intelligence clean testReleaseUnitTest lintRelease assembleRelease assembleDebug --stacktrace
 
+      - name: Verify dashboard APK identity and signature
+        run: |
+          python scripts/assemble_android_release.py
+          apk=static/downloads/SHVYA-Call-Intelligence-v1.7.apk
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > signing-report.txt
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: c6479341db0cba150515b1b08dbd3ae492edc6247d4c41c8ad95233f5616ceb0' signing-report.txt
+          "$tools/aapt" dump badging "$apk" > apk-badging.txt
+          grep -Fq "package: name='com.shvya.callintelligence.mobile' versionCode='11' versionName='1.7'" apk-badging.txt
+
       - name: Prepare named APK
         run: |
           mkdir -p dist
-          cp android/call-intelligence/app/build/outputs/apk/release/app-release.apk \
-            dist/SHVYA-Call-Intelligence-v1.6.apk
+          release_apk=android/call-intelligence/app/build/outputs/apk/release/app-release.apk
+          release_name=SHVYA-Call-Intelligence-v1.7.apk
+          if [ ! -f "$release_apk" ]; then
+            release_apk=android/call-intelligence/app/build/outputs/apk/release/app-release-unsigned.apk
+            release_name=SHVYA-Call-Intelligence-v1.7-unsigned.apk
+          fi
+          cp "$release_apk" "dist/$release_name"
           cp android/call-intelligence/app/build/outputs/apk/debug/app-debug.apk \
-            dist/SHVYA-Call-Intelligence-v1.6-preview.apk
+            dist/SHVYA-Call-Intelligence-v1.7-preview.apk
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SHVYA-Call-Intelligence-v1.6
+          name: SHVYA-Call-Intelligence-v1.7
           path: |
-            dist/SHVYA-Call-Intelligence-v1.6.apk
-            dist/SHVYA-Call-Intelligence-v1.6-preview.apk
+            dist/SHVYA-Call-Intelligence-v1.7*.apk
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
