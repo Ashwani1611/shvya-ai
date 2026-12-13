@@ -1,7 +1,7 @@
 """Public marketing metadata and optional Google measurement configuration."""
 import json
 import re
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from django.conf import settings
 from django.templatetags.static import static
@@ -78,6 +78,11 @@ def marketing_context(request):
     if not re.fullmatch(r"G-[A-Z0-9]+", measurement_id):
         measurement_id = ""
     route = getattr(getattr(request, "resolver_match", None), "view_name", "")
+    canonical_host = (urlsplit(settings.BLOG_PUBLIC_ORIGIN).hostname or "").lower()
+    request_host = request.get_host().split(":")[0].lower()
+    allowed_hosts = {canonical_host}
+    if canonical_host and not canonical_host.startswith("www."):
+        allowed_hosts.add(f"www.{canonical_host}")
     # Dedicated CRM/admin cookies are deliberately treated conservatively, even
     # when stale. Do not query customer sessions merely to enable analytics.
     private_visitor = (
@@ -88,7 +93,7 @@ def marketing_context(request):
         ))
     )
     if (route not in PUBLIC_ROUTES or private_visitor or settings.DEBUG
-            or request.get_host().split(":")[0] not in {"shvya-ai.com", "www.shvya-ai.com"}):
+            or request_host not in allowed_hosts):
         measurement_id = ""
     return {
         **public_page_metadata(request.path),

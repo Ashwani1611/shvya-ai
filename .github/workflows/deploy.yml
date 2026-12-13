@@ -167,6 +167,18 @@ jobs:
               echo "Generated missing ${key} in production .env."
             }
 
+            # GA4 Measurement IDs are public page configuration, not secrets.
+            # Keep the production web stream enabled on the configured canonical host.
+            set_env_value() {
+              key="$1"
+              value="$2"
+              if grep -q "^${key}=" .env; then
+                sed -i "s|^${key}=.*$|${key}=${value}|" .env
+              else
+                printf '\n%s=%s\n' "$key" "$value" >> .env
+              fi
+            }
+
             require_env_secret() {
               key="$1"
               current="$(sed -n "s/^${key}=//p" .env | tail -n 1 | tr -d '\r')"
@@ -185,6 +197,7 @@ jobs:
             require_env_secret CREDENTIAL_ENCRYPTION_KEY
             ensure_env_secret WHATSAPP_WEB_GATEWAY_TOKEN
             ensure_env_secret WHATSAPP_WEB_CALLBACK_TOKEN
+            set_env_value GOOGLE_ANALYTICS_ID G-3CWTSTCSMN
             chmod 600 .env
 
             echo "Validating Docker Compose configuration..."
