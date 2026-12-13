@@ -2,10 +2,10 @@
 
 ## Activation
 
-1. The current production website is `https://shvya-ai.in`. Its GA4 account is **Shvya AI**, property **Shvya AI Website** (property `569455323`), stream `16538392168`, Measurement ID `G-3CWTSTCSMN`. Use India reporting timezone and INR. The older `.com` stream documented below is not the active stream for this site.
+1. The current production website is `https://shvya-ai.in`. The live site already uses the Shvya Website GA4 property (property `514335326`), stream `13047785975`, Measurement ID `G-LE6XQSCB67`. Reuse this stream to preserve reporting history; do not activate the duplicate property created during the 2026-12-13 setup attempt (`569455323`, `G-3CWTSTCSMN`).
 2. The deploy workflow writes the public Measurement ID to the production web `.env` as `GOOGLE_ANALYTICS_ID`. Never use an API secret. The public marketing base includes the tag; dashboards and private workspaces do not. GA collection starts only after explicit visitor consent.
 3. Disable ALL enhanced measurement (including browser-history pageviews, site search, forms, outbound clicks, downloads and videos) in the GA4 web stream to avoid duplicate custom events and unintended form data collection. Audit any other installed Google tags before activation.
-4. Search Console property `sc-domain:shvya-ai.in` is verified in the currently signed-in Google account, and `https://shvya-ai.in/sitemap.xml` was submitted successfully. The domain is currently inactive/parked in GoDaddy while `.IN` identity verification is reviewed; wait for activation before expecting a live site or Analytics hits.
+4. Search Console property `sc-domain:shvya-ai.in` is verified in the currently signed-in Google account, and `https://shvya-ai.in/sitemap.xml` was submitted successfully. The live domain currently serves the site successfully; DNS dashboard indicators should not be treated as proof that the website is down.
 5. Link the verified Search Console property to the GA4 web stream in GA4 Admin product links when both properties are accessible under the same Google account. The current Analytics account does not list the Search Console property as one it manages, so this cross-product link is pending access/account alignment. Configure internal traffic before activating its exclusion filter; use test mode first.
 6. Mark `generate_lead` as a key event. Count once per event. It represents a saved demo request, not a confirmed appointment. Never mark CTA clicks or form submits as completed leads.
 7. Set appropriate retention and access roles in GA4 Admin. Check the cookie/privacy policies against the activated collection configuration.
@@ -46,7 +46,7 @@ At the site owner’s request, `/robots.txt` blocks `/contact-us`, `/privacy-pol
 
 ## Privacy hardening and signup
 
-The older SHVYA stream `G-LE6XQSCB67` (property 514335326, stream 13047785975) was documented for `.com`; it is superseded for the current `.in` website by `G-3CWTSTCSMN`. The deployment workflow sets the new public measurement ID. Host allowlisting and DEBUG=False are both required. Resolved public route names are allowlisted; authenticated users, dedicated CRM/superadmin cookies and previews are excluded. Stale dedicated cookies also suppress collection conservatively. Default Django anonymous sessions remain eligible so saved demo and signup receipts work.
+The existing SHVYA stream `G-LE6XQSCB67` (property 514335326, stream 13047785975) is already installed on the live `.in` website and should remain the production stream. The new property created during the 2026-12-13 setup attempt (`569455323`, `G-3CWTSTCSMN`) is a duplicate and should not replace the established stream. Host allowlisting and DEBUG=False are both required. Resolved public route names are allowlisted; authenticated users, dedicated CRM/superadmin cookies and previews are excluded. Stale dedicated cookies also suppress collection conservatively. Default Django anonymous sessions remain eligible so saved demo and signup receipts work.
 
 `sign_up` fires only on the one-use public `/signup/complete/` receipt generated after the account transaction succeeds; it means account created, not email verified. No analytics is installed on login or email-verification pages. Direct visits/reloads without a receipt redirect to login. Mark `sign_up` and `generate_lead` as key events (once per event). Contact/demo enquiries use the existing booking form; there is no separate public contact-submission endpoint. Contact CTA clicks remain engagement, never completed leads.
 
@@ -58,4 +58,4 @@ Regression commands: `node --test tests/js/marketing-analytics.test.cjs`; `pytes
 
 ## Previous Google Admin configuration (2026-10-17)
 
-The Shvya Website property (514335326) used stream 13047785975 and measurement ID `G-LE6XQSCB67`. Its settings were documented for `.com`; do not assume they carry over to the new `.in` property. The current `.in` stream has enhanced measurement off. Review key events and privacy controls on the new property before treating it as fully configured.
+The Shvya Website property (514335326) uses stream 13047785975 and measurement ID `G-LE6XQSCB67`; this is the stream present on the live `.in` pages. Enhanced measurement is disabled. A duplicate `.in` property (`569455323`, `G-3CWTSTCSMN`) was created during setup on 2026-12-13 but is not installed; do not enable both streams. The verified Search Console property was not visible in GA Admin under the signed-in account context, so the cross-product link remains pending access alignment.

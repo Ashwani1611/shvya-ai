@@ -153,6 +153,12 @@ class PublicBlogTests(BlogTestCase):
         self.assertEqual(article_schema["mainEntityOfPage"]["@id"], f"https://shvya-ai.com{self.article_url(post.published_slug)}")
         self.assertNotIn("</script>", response.context["seo"]["schema"])
 
+    def test_robots_keeps_public_legal_pages_crawlable(self):
+        response = self.client.get("/robots.txt")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Disallow: /privacy-policy")
+        self.assertNotContains(response, "Disallow: /terms-conditions")
+
     def test_canonical_does_not_use_request_host_and_noindex_articles_leave_sitemap(self):
         public = self.publish(slug="indexed-guide")
         private_search = self.publish(slug="noindex-guide", noindex=True)
