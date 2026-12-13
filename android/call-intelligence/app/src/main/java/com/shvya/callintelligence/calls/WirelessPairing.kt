@@ -83,11 +83,11 @@ object WirelessPairing {
         override fun getDeviceName(): String = "Shvya Call Intelligence"
     }
 
-    suspend fun pairPhone(context: Context, host: String, pairingPort: Int, code: String, connectionPort: Int): Boolean =
+    suspend fun pairPhone(context: Context, host: String, pairingPort: Int, code: String, connectionPort: Int = 0): Boolean =
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 require(Build.VERSION.SDK_INT >= 30) { "Wireless pairing requires Android 11 or later." }
-                require(pairingPort in 1..65535 && connectionPort in 1..65535) { "Enter valid ports." }
+                require(pairingPort in 1..65535 && connectionPort in 0..65535) { "Enter valid ports." }
                 require(code.matches(Regex("[0-9]{6}"))) { "Enter the six-digit pairing code." }
                 require(host.matches(Regex("[0-9a-fA-F:.]+"))) { "Enter this phone's numeric IP address." }
                 val address = InetAddress.getByName(host)
@@ -99,33 +99,62 @@ object WirelessPairing {
                 val state = context.getSharedPreferences("shvya_pairing_status", Context.MODE_PRIVATE)
                 state.edit().putString("status", "pairing").apply()
                 try {
-                    val connected = Connection(context.applicationContext).use { connection ->
+                    Connection(context.applicationContext).use { connection ->
                         PairingRelay(host, pairingPort).use { relay ->
                             check(connection.pair("127.0.0.1", relay.port, code)) {
-                                "Pairing was declined. Open a new pairing code and retry."
+                                "Pairing was declined. Keep the pairing-code dialog open and use its current code."
                             }
                         }
-                        connection.connect(host, connectionPort)
                     }
-                    state.edit().putString("status", if (connected) "paired" else "connection_failed").apply()
-                    if (connected) {
-                        val account = com.shvya.callintelligence.net.AuthStore(context).accountId()
-                        if (account != null) {
-                            RecorderController.initialize(context, account)
-                            check(RecorderController.preferences(context, account).edit()
-                                .putString("host", host).putInt("connection_port", connectionPort).commit())
-                        }
-                    }
-                    connected
+                    // Pairing and connecting use different ports. Preserve successful pairing
+                    // even when mDNS is unavailable, so manual connection never needs a new PIN.
+                    state.edit().putString("status", "paired_connection_required").putString("paired_host", host).apply()
+                    connectPairedPhoneLocked(context, host, connectionPort)
                 } catch (exc: kotlinx.coroutines.CancellationException) {
                     state.edit().putString("status", "cancelled").apply()
                     throw exc
                 } catch (exc: Exception) {
-                    state.edit().putString("status", "pairing_failed").apply()
+                    if (state.getString("status", "") != "paired_connection_required") {
+                        state.edit().putString("status", "pairing_failed").apply()
+                    }
                     throw exc
                 }
             }
         }
+
+    suspend fun connectPairedPhone(context: Context, host: String, port: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            mutex.withLock { connectPairedPhoneLocked(context, host, port) }
+        }
+
+    private suspend fun connectPairedPhoneLocked(context: Context, host: String, port: Int): Boolean {
+        val endpoint = if (port == 0) {
+            try { LocalAdbDiscovery.discover(context) }
+            catch (exc: kotlinx.coroutines.CancellationException) { throw exc }
+            catch (_: java.io.IOException) { return false }
+        } else {
+            require(port in 1..65535) { "Enter a valid connection port." }
+            val address = InetAddress.getByName(host)
+            require(address.isLoopbackAddress || NetworkInterface.getNetworkInterfaces().toList()
+                .any { network -> network.inetAddresses.toList().any { it == address } }) {
+                "Connect only to this phone's own IP address."
+            }
+            host to port
+        }
+        val connected = try {
+            Connection(context.applicationContext).use { it.connect(endpoint.first, endpoint.second) }
+        } catch (_: java.io.IOException) { false }
+        if (!connected) return false
+        val account = com.shvya.callintelligence.net.AuthStore(context).accountId()
+        if (account != null) {
+            RecorderController.initialize(context, account)
+            check(RecorderController.preferences(context, account).edit()
+                .putString("host", endpoint.first).putInt("connection_port", endpoint.second).commit())
+        }
+        context.getSharedPreferences("shvya_pairing_status", Context.MODE_PRIVATE)
+            .edit().putString("status", "paired").apply()
+        return true
+    }
 
     suspend fun startRecorder(context: Context, account: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
