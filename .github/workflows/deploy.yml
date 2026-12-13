@@ -197,8 +197,8 @@ jobs:
             require_env_secret CREDENTIAL_ENCRYPTION_KEY
             ensure_env_secret WHATSAPP_WEB_GATEWAY_TOKEN
             ensure_env_secret WHATSAPP_WEB_CALLBACK_TOKEN
-            # Keep the established production stream; it is already installed on the live .in site.
-            set_env_value GOOGLE_ANALYTICS_ID G-LE6XQSCB67
+            # Set the requested GA4 stream for the live .in site.
+            set_env_value GOOGLE_ANALYTICS_ID G-3CWTSTCSMN
             set_env_value BLOG_PUBLIC_ORIGIN https://shvya-ai.in
             set_env_value ALLOWED_HOSTS shvya-ai.in,www.shvya-ai.in,web
             chmod 600 .env
