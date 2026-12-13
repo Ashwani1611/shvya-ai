@@ -4,12 +4,13 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.template import Context, Engine
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from apps.core.marketing_context import marketing_context
 from apps.core.views import DocumentationView
 
 
+@override_settings(ALLOWED_HOSTS=["localhost", "127.0.0.1", "untrusted.example"])
 class MarketingCanonicalTests(SimpleTestCase):
     def setUp(self):
         self.engine = Engine(dirs=[Path(settings.BASE_DIR) / 'templates'], libraries={

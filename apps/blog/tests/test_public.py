@@ -200,11 +200,13 @@ class PublicBlogTests(BlogTestCase):
             self.assertNotIn("https://shvya-ai.com/terms-conditions/", locations)
             self.assertEqual(self.client.get(reverse("website-sitemap"), {"page": 3}).status_code, 404)
 
-    def test_robots_preserves_public_crawling_and_requested_exclusions(self):
+    def test_robots_preserves_public_crawling_and_private_route_exclusions(self):
         response = self.client.get(reverse("website-robots"))
         self.assertContains(response, "Sitemap: https://shvya-ai.com/sitemap.xml")
-        for path in ("/contact-us", "/privacy-policy", "/terms-conditions", "/faq", "/*?search", "/*&search", "/superadmin/"):
+        for path in ("/*?search", "/*&search", "/superadmin/"):
             self.assertContains(response, f"Disallow: {path}\n")
+        for path in ("/contact-us", "/privacy-policy", "/terms-conditions", "/faq"):
+            self.assertNotContains(response, f"Disallow: {path}\n")
         self.assertNotContains(response, "Disallow: /blog/")
         self.assertNotContains(response, "Disallow: /docs/")
         self.assertNotContains(response, "tecknowacademy")
