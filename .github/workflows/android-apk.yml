@@ -40,12 +40,12 @@ jobs:
       - name: Verify dashboard APK identity and signature
         run: |
           python scripts/assemble_android_release.py
-          apk=static/downloads/SHVYA-Call-Intelligence-v1.7.apk
+          apk=static/downloads/SHVYA-Call-Intelligence-v1.8.apk
           tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" > signing-report.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: c6479341db0cba150515b1b08dbd3ae492edc6247d4c41c8ad95233f5616ceb0' signing-report.txt
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
-          grep -Fq "package: name='com.shvya.callintelligence.mobile' versionCode='11' versionName='1.7'" apk-badging.txt
+          grep -Fq "package: name='com.shvya.callintelligence.mobile' versionCode='12' versionName='1.8'" apk-badging.txt
 
       - name: Prepare named APK
         run: |

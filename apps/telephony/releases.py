@@ -10,18 +10,17 @@ from django.db import transaction
 from apps.telephony.models import CallAppRelease
 
 
-APK_PATH = "downloads/SHVYA-Call-Intelligence-v1.7.apk"
-APK_SHA256 = "8dbf0906e5e80240bbce4325af320fae16678ec2eaa85f8a452eb3ae012f37c1"
-APK_VERSION_CODE = 11
-APK_VERSION_NAME = "1.7"
+APK_PATH = "downloads/SHVYA-Call-Intelligence-v1.8.apk"
+APK_SHA256 = "8020dd3b241b65315e0907a66f964d92e344db9791f231f2e9c05560244bc965"
+APK_VERSION_CODE = 12
+APK_VERSION_NAME = "1.8"
 APK_RELEASE_NOTES = (
-    "Connects to shvya-ai.in with reliable call sync, recording pairing/recovery, "
-    "WhatsApp call observations and diagnostics. "
-    "Installs alongside the previous app with a new signing identity. "
-    "Sign in and grant permissions again. Disable tracking in the old app before "
-    "enabling this app. Recording availability depends on the phone."
+    "Pair using the Wi-Fi pairing code and IP address:port shown by Android. "
+    "Automatically discovers the connection port and preserves pairing for manual retries. "
+    "Improved WhatsApp notification-access settings and restricted-settings guidance. "
+    "Updates version 1.7 in place with the same signing identity. "
+    "Recording availability depends on the phone."
 )
-
 
 def publish_android_release():
     """Verify the deployed file, then atomically select it for the download button.
