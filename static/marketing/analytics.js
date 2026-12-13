@@ -7,6 +7,9 @@
   const script = document.currentScript || document.querySelector('script[data-ga-id]');
   const id = script && script.dataset.gaId;
   if (!/^G-[A-Z0-9]+$/.test(id || '')) return;
+  const canonicalLink = document.querySelector('link[rel="canonical"]');
+  let publicOrigin = location.origin;
+  try { if (canonicalLink) publicOrigin = new URL(canonicalLink.href).origin; } catch (_) { /* Use the current origin. */ }
   if (navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
   const banner = document.getElementById('marketing-consent');
   const key = 'shvya-marketing-consent-v1';
@@ -45,7 +48,7 @@
         if (['www.google.com', 'google.com', 'www.google.co.in', 'www.bing.com', 'bing.com', 'duckduckgo.com'].includes(source.hostname)) referrer = source.origin;
       } catch (_) { /* Direct visit. */ }
       gtag('config', id, {send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
-        page_location: 'https://shvya-ai.in' + location.pathname, page_referrer: referrer,
+        page_location: publicOrigin + location.pathname, page_referrer: referrer,
         page_title: 'SHVYA AI public website', cookie_expires: 7776000, cookie_update: false});
       const tag = document.createElement('script');
       tag.async = true;
@@ -68,7 +71,9 @@
       if (started) gtag('consent', 'update', {analytics_storage: 'denied'});
       // Remove this deployment's first-party GA cookies on withdrawal.
       const names = ['_ga', '_ga_' + id.slice(2)];
-      names.forEach(name => ['', location.hostname, '.shvya-ai.in'].forEach(domain => {
+      let cookieDomain = '';
+      try { cookieDomain = '.' + new URL(publicOrigin).hostname.replace(/^www\./, ''); } catch (_) { /* Current host only. */ }
+      names.forEach(name => ['', location.hostname, cookieDomain].forEach(domain => {
         document.cookie = name + '=; Max-Age=0; Path=/; SameSite=Lax' + (domain ? '; Domain=' + domain : '');
       }));
     }

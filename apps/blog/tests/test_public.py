@@ -153,6 +153,12 @@ class PublicBlogTests(BlogTestCase):
         self.assertEqual(article_schema["mainEntityOfPage"]["@id"], f"https://shvya-ai.com{self.article_url(post.published_slug)}")
         self.assertNotIn("</script>", response.context["seo"]["schema"])
 
+    def test_robots_keeps_public_legal_pages_crawlable(self):
+        response = self.client.get("/robots.txt")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Disallow: /privacy-policy")
+        self.assertNotContains(response, "Disallow: /terms-conditions")
+
     def test_canonical_does_not_use_request_host_and_noindex_articles_leave_sitemap(self):
         public = self.publish(slug="indexed-guide")
         private_search = self.publish(slug="noindex-guide", noindex=True)
@@ -194,11 +200,13 @@ class PublicBlogTests(BlogTestCase):
             self.assertNotIn("https://shvya-ai.com/terms-conditions/", locations)
             self.assertEqual(self.client.get(reverse("website-sitemap"), {"page": 3}).status_code, 404)
 
-    def test_robots_preserves_public_crawling_and_requested_exclusions(self):
+    def test_robots_preserves_public_crawling_and_private_route_exclusions(self):
         response = self.client.get(reverse("website-robots"))
         self.assertContains(response, "Sitemap: https://shvya-ai.com/sitemap.xml")
-        for path in ("/contact-us", "/privacy-policy", "/terms-conditions", "/faq", "/*?search", "/*&search", "/superadmin/"):
+        for path in ("/*?search", "/*&search", "/superadmin/"):
             self.assertContains(response, f"Disallow: {path}\n")
+        for path in ("/contact-us", "/privacy-policy", "/terms-conditions", "/faq"):
+            self.assertNotContains(response, f"Disallow: {path}\n")
         self.assertNotContains(response, "Disallow: /blog/")
         self.assertNotContains(response, "Disallow: /docs/")
         self.assertNotContains(response, "tecknowacademy")

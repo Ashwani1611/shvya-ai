@@ -167,6 +167,18 @@ jobs:
               echo "Generated missing ${key} in production .env."
             }
 
+            # GA4 Measurement IDs are public page configuration, not secrets.
+            # Keep the production web stream enabled on the configured canonical host.
+            set_env_value() {
+              key="$1"
+              value="$2"
+              if grep -q "^${key}=" .env; then
+                sed -i "s|^${key}=.*$|${key}=${value}|" .env
+              else
+                printf '\n%s=%s\n' "$key" "$value" >> .env
+              fi
+            }
+
             require_env_secret() {
               key="$1"
               current="$(sed -n "s/^${key}=//p" .env | tail -n 1 | tr -d '\r')"
@@ -193,6 +205,9 @@ jobs:
               sed -i -E "/^[[:space:]]*(export[[:space:]]+)?${public_url_key}[[:space:]]*=/d" .env
               printf '\n%s=https://shvya-ai.in\n' "$public_url_key" >> .env
             done
+            # Use the requested GA4 web stream and allow the production .in host.
+            set_env_value GOOGLE_ANALYTICS_ID G-3CWTSTCSMN
+            set_env_value ALLOWED_HOSTS shvya-ai.in,www.shvya-ai.in,web
             chmod 600 .env
 
             echo "Checking existing TLS certificate for shvya-ai.in before rollout..."

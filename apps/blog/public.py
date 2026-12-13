@@ -273,8 +273,7 @@ def robots(request):
     response = HttpResponse(
         "User-agent: *\nAllow: /\nDisallow: /superadmin/\nDisallow: /admin/\n"
         "Disallow: /dashboard/\nDisallow: /api/\nDisallow: /vault/\n"
-        "Disallow: /contact-us\nDisallow: /privacy-policy\nDisallow: /terms-conditions\n"
-        "Disallow: /faq\nDisallow: /*?search\nDisallow: /*&search\n"
+        "Disallow: /*?search\nDisallow: /*&search\n"
         f"Sitemap: {absolute_url('/sitemap.xml')}\n",
         content_type="text/plain; charset=utf-8",
     )
