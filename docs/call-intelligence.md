@@ -168,7 +168,12 @@ not establish real SIM capture or notification delivery on every device vendor.
 ## Paired recorder and WhatsApp observation
 
 Settings provides separate controls for pairing and enabling recording. Pairing
-uses the phone's own address and Android Wireless debugging ports. Recovery
+uses the six-digit Wi-Fi pairing code and the `IP address & port` from Android's
+**Pair device with pairing code** dialog. Keep that dialog open in split screen
+while entering the values. The app discovers the separate connection port with
+mDNS. If discovery fails, pairing stays saved and the app asks for the connection
+port from the main **Wireless debugging** page; no new pairing code is needed.
+Recovery
 discovers only addresses assigned to this phone, preventing automatic selection
 of another phone on shared Wi-Fi.
 
@@ -211,3 +216,14 @@ expired login, both WhatsApp packages, localized notifications, overlapping
 notifications, and an exhausted recording queue. Confirm both parties are audible
 on each supported device. Updates require the signing identity used by the
 installed APK.
+
+### Notification-access setup
+
+Both the initial prompt and Settings open this installed app's notification-listener
+settings on Android 11+, with the general notification-access list as an OEM
+fallback. Android 13+ downloaded APKs may show **Restricted setting**: the user
+can open **App info → ⋮ → Allow restricted settings** when offered by Android,
+then return to grant notification access. The app does not grant this permission
+itself. Returning to the app requests listener rebind when access is granted but
+the listener is paused. An active listener still depends on WhatsApp publishing
+identifiable call notifications.

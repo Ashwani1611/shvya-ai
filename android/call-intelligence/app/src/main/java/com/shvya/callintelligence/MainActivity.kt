@@ -157,6 +157,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showWhatsAppNotificationAccess() {
+        val component = android.content.ComponentName(this, WhatsAppCallListener::class.java)
+        val openAccess = {
+            val detail = if (Build.VERSION.SDK_INT >= 30) {
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
+            } else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            if (runCatching { startActivity(detail) }.isFailure &&
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }.isFailure) {
+                toast("Open Android Settings and search for Notification access, then select Shvya Call Intelligence.")
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !WhatsAppCallListener.hasAccess(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Allow WhatsApp call logging")
+                .setMessage("In Notification access, select this Shvya Call Intelligence app and enable access. " +
+                    "If Android shows Restricted setting or blocks the switch for this downloaded APK, " +
+                    "open App info → ⋮ → Allow restricted settings, if available, then return here. " +
+                    "Android requires you to approve access yourself.")
+                .setPositiveButton("Notification access") { _, _ -> openAccess() }
+                .setNeutralButton("App info") { _, _ ->
+                    runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName"))) }
+                        .onFailure { toast("Open Android Settings → Apps → Shvya Call Intelligence.") }
+                }
+                .setNegativeButton("Cancel", null).show()
+        } else openAccess()
+    }
+
+    private fun showWirelessConnectionDialog(host: String) {
+        val port = field("Connection port from Wireless debugging")
+            .apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val form = dialogContent()
+        form.addView(body("Pairing succeeded. Open the main Wireless debugging screen and enter the port " +
+            "from IP address & port. This is different from the pairing-code port. No new pairing code is needed."))
+        form.addView(port)
+        val dialog = AlertDialog.Builder(this).setTitle("Connect paired phone")
+            .setView(form).setNegativeButton("Later", null).setPositiveButton("Connect", null).create()
+        dialog.setOnShowListener {
+            val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            button.setOnClickListener {
+                val number = port.text.toString().toIntOrNull()
+                if (number == null || number !in 1..65535) {
+                    port.error = "Enter a port from 1 to 65535"
+                    return@setOnClickListener
+                }
+                button.isEnabled = false
+                lifecycleScope.launch {
+                    try {
+                        if (com.shvya.callintelligence.calls.WirelessPairing
+                                .connectPairedPhone(this@MainActivity, host, number)) {
+                            toast("Phone paired and connection verified")
+                            dialog.dismiss()
+                        } else port.error = "Could not connect. Check the current connection port."
+                    } catch (exc: kotlinx.coroutines.CancellationException) { throw exc }
+                    catch (exc: Exception) { port.error = exc.message ?: "Could not connect" }
+                    finally { button.isEnabled = true }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::auth.isInitialized && auth.hasSession()) {
@@ -452,8 +515,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("Allow Shvya notification access in Android Settings to log identifiable missed calls from WhatsApp and WhatsApp Business.")
             .setNegativeButton("Later", null)
             .setPositiveButton("Open settings") { _, _ ->
-                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                    .onFailure { toast("Open Android Settings and search for Notification access.") }
+                showWhatsAppNotificationAccess()
             }.show()
     }
 
@@ -2285,8 +2347,7 @@ class MainActivity : AppCompatActivity() {
                         setOf("paused", "permission_required")) View.VISIBLE else View.GONE
                     setOnClickListener {
                         WhatsAppCallListener.recover(this@MainActivity)
-                        runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                            .onFailure { toast("Open Android Settings and search for Notification access.") }
+                        showWhatsAppNotificationAccess()
                         dialog.dismiss()
                     }
                 }
@@ -2378,35 +2439,52 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= 30) {
                 deviceCard.addView(secondaryButton("Pair this phone").apply {
                     setOnClickListener {
+                        val pairingState = getSharedPreferences("shvya_pairing_status", MODE_PRIVATE)
+                        val pairedHost = pairingState.getString("paired_host", "").orEmpty()
+                        if (pairingState.getString("status", "") == "paired_connection_required" && pairedHost.isNotBlank()) {
+                            showWirelessConnectionDialog(pairedHost)
+                            return@setOnClickListener
+                        }
                         val form = dialogContent()
-                        val host = field("This phone's IP address")
-                        val pairingPort = field("Pairing port").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-                        val code = field("Six-digit pairing code").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-                        val connectPort = field("Wireless debugging connection port").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-                        form.addView(body("In Developer options, open Wireless debugging and select Pair device with pairing code. Enter both ports from this phone."))
-                        listOf(host, pairingPort, code, connectPort).forEach { form.addView(it) }
+                        val endpoint = field("IP address & port (for example 192.168.1.5:37001)")
+                        val code = field("Six-digit Wi-Fi pairing code").apply {
+                            inputType = InputType.TYPE_CLASS_NUMBER
+                            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+                        }
+                        form.addView(body("Open Developer options → Wireless debugging → Pair device with pairing code. " +
+                            "Keep that Android dialog open using split screen, then enter its IP address & port and Wi-Fi pairing code. " +
+                            "Shvya finds the separate connection port automatically."))
+                        listOf(endpoint, code).forEach { form.addView(it) }
                         val setup = AlertDialog.Builder(this@MainActivity)
                             .setTitle("Pair Shvya with this phone")
                             .setView(form).setNegativeButton("Cancel", null)
                             .setPositiveButton("Pair", null).create()
                         setup.setOnShowListener {
                             setup.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                                val pairingHost = host.text.toString().trim()
-                                val pairPort = pairingPort.text.toString().toIntOrNull() ?: 0
-                                val connect = connectPort.text.toString().toIntOrNull() ?: 0
+                                val address = try {
+                                    com.shvya.callintelligence.calls.PairingEndpoint.parse(endpoint.text.toString())
+                                } catch (exc: IllegalArgumentException) {
+                                    endpoint.error = exc.message
+                                    return@setOnClickListener
+                                }
                                 val pin = code.text.toString().trim()
+                                if (!pin.matches(Regex("[0-9]{6}"))) {
+                                    code.error = "Enter the six-digit Wi-Fi pairing code"
+                                    return@setOnClickListener
+                                }
                                 val button = setup.getButton(AlertDialog.BUTTON_POSITIVE)
                                 button.isEnabled = false
                                 lifecycleScope.launch {
                                     try {
                                         val connected = com.shvya.callintelligence.calls.WirelessPairing
-                                            .pairPhone(this@MainActivity, pairingHost, pairPort, pin, connect)
-                                        toast(if (connected) "Phone paired and connection verified" else "Pairing saved. Connection could not be verified.")
+                                            .pairPhone(this@MainActivity, address.host, address.port, pin)
                                         setup.dismiss()
+                                        if (connected) toast("Phone paired and connection verified")
+                                        else showWirelessConnectionDialog(address.host)
                                     } catch (exc: kotlinx.coroutines.CancellationException) {
                                         throw exc
-                                    } catch (_: Exception) {
-                                        toast("Pairing failed. Check this phone's address, ports and current pairing code.")
+                                    } catch (exc: Exception) {
+                                        toast(exc.message ?: "Pairing failed. Check the address and current pairing code.")
                                     } finally {
                                         code.text.clear()
                                         button.isEnabled = true

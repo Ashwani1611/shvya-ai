@@ -40,33 +40,33 @@ jobs:
       - name: Verify dashboard APK identity and signature
         run: |
           python scripts/assemble_android_release.py
-          apk=static/downloads/SHVYA-Call-Intelligence-v1.7.apk
+          apk=static/downloads/SHVYA-Call-Intelligence-v1.8.apk
           tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" > signing-report.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: c6479341db0cba150515b1b08dbd3ae492edc6247d4c41c8ad95233f5616ceb0' signing-report.txt
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
-          grep -Fq "package: name='com.shvya.callintelligence.mobile' versionCode='11' versionName='1.7'" apk-badging.txt
+          grep -Fq "package: name='com.shvya.callintelligence.mobile' versionCode='12' versionName='1.8'" apk-badging.txt
 
       - name: Prepare named APK
         run: |
           mkdir -p dist
           release_apk=android/call-intelligence/app/build/outputs/apk/release/app-release.apk
-          release_name=SHVYA-Call-Intelligence-v1.7.apk
+          release_name=SHVYA-Call-Intelligence-v1.8.apk
           if [ ! -f "$release_apk" ]; then
             release_apk=android/call-intelligence/app/build/outputs/apk/release/app-release-unsigned.apk
-            release_name=SHVYA-Call-Intelligence-v1.7-unsigned.apk
+            release_name=SHVYA-Call-Intelligence-v1.8-unsigned.apk
           fi
           cp "$release_apk" "dist/$release_name"
           cp android/call-intelligence/app/build/outputs/apk/debug/app-debug.apk \
-            dist/SHVYA-Call-Intelligence-v1.7-preview.apk
+            dist/SHVYA-Call-Intelligence-v1.8-preview.apk
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SHVYA-Call-Intelligence-v1.7
+          name: SHVYA-Call-Intelligence-v1.8
           path: |
-            dist/SHVYA-Call-Intelligence-v1.7*.apk
+            dist/SHVYA-Call-Intelligence-v1.8*.apk
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
