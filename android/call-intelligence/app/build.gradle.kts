@@ -24,8 +24,8 @@ android {
         targetSdk = 35
         // New signing identity: installs alongside earlier SHVYA packages.
         // Preserve this package and signing key for subsequent in-place updates.
-        versionCode = 11
-        versionName = "1.7"
+        versionCode = 12
+        versionName = "1.8"
 
         buildConfigField(
             "String",
