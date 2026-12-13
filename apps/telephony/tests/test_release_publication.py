@@ -6,18 +6,21 @@ from django.conf import settings
 from django.test import TestCase, override_settings
 
 from apps.telephony.models import CallAppRelease
-from apps.telephony.releases import APK_PATH, APK_SHA256, publish_android_release
+from apps.telephony.releases import (
+    APK_PATH, APK_SHA256, APK_VERSION_CODE, APK_VERSION_NAME, publish_android_release,
+)
 from apps.telephony.tests import test_mobile_workspace as workspace_fixtures
+from scripts.assemble_android_release import assemble
 
 
 @override_settings(OPERATIONS_PUBLIC_BASE_URL="https://shvya-ai.com")
 class AndroidReleasePublicationTests(TestCase):
     def setUp(self):
         self.previous = CallAppRelease.objects.create(
-            version_name="1.5", version_code=9,
+            version_name="1.6 Preview", version_code=APK_VERSION_CODE - 1,
             download_url="https://shvya-ai.com/previous.apk", is_active=True,
         )
-        self.binary = (Path(settings.BASE_DIR) / "static" / APK_PATH).read_bytes()
+        self.binary = assemble(Path(settings.BASE_DIR)).read_bytes()
         self.response = MagicMock()
         self.response.__enter__.return_value = self.response
         self.response.iter_content.side_effect = lambda **kwargs: iter([self.binary])
@@ -53,7 +56,7 @@ class AndroidReleasePublicationTests(TestCase):
 
     def test_version_collision_does_not_replace_different_binary(self):
         CallAppRelease.objects.create(
-            version_name="other", version_code=10, sha256="f" * 64,
+            version_name="other", version_code=APK_VERSION_CODE, sha256="f" * 64,
             download_url="https://shvya-ai.com/other.apk",
         )
         with self.assertRaisesRegex(ValueError, "another APK"):
@@ -63,7 +66,7 @@ class AndroidReleasePublicationTests(TestCase):
 
     def test_redeploy_never_downgrades_a_newer_active_release(self):
         newer = CallAppRelease.objects.create(
-            version_name="2.0", version_code=11,
+            version_name="future", version_code=APK_VERSION_CODE + 1,
             download_url="https://shvya-ai.com/newer.apk", is_active=True,
         )
         self.assertEqual(publish_android_release(), newer)
@@ -76,13 +79,13 @@ class AndroidDownloadTests(TestCase):
 
     def test_dashboard_button_redirects_to_selected_release(self):
         release = CallAppRelease.objects.create(
-            version_name="1.6 Preview", version_code=10, is_active=True,
+            version_name=APK_VERSION_NAME, version_code=APK_VERSION_CODE, is_active=True,
             download_url=f"https://shvya-ai.com/static/{APK_PATH}",
             sha256=APK_SHA256, release_notes="Installs alongside the previous app.",
         )
         client = self.web()
         page = client.get("/dashboard/call-intelligence/")
-        self.assertContains(page, "1.6 Preview")
+        self.assertContains(page, APK_VERSION_NAME)
         self.assertContains(page, "Installs alongside the previous app.")
         self.assertContains(page, "/dashboard/call-intelligence/download/android/")
         self.assertRedirects(

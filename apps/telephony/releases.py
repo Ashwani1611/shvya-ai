@@ -10,14 +10,16 @@ from django.db import transaction
 from apps.telephony.models import CallAppRelease
 
 
-APK_PATH = "downloads/SHVYA-Call-Intelligence-v1.6-preview.apk"
-APK_SHA256 = "a9e271d9637214db2a91048f56691ebb8cb3ffc3b9c58653c1823e06007c2437"
-APK_VERSION_CODE = 10
-APK_VERSION_NAME = "1.6 Preview"
+APK_PATH = "downloads/SHVYA-Call-Intelligence-v1.7.apk"
+APK_SHA256 = "8dbf0906e5e80240bbce4325af320fae16678ec2eaa85f8a452eb3ae012f37c1"
+APK_VERSION_CODE = 11
+APK_VERSION_NAME = "1.7"
 APK_RELEASE_NOTES = (
-    "Improved sign-in stability, sync, reminders and refreshed UI. "
-    "Installs as SHVYA Preview alongside the previous app. "
-    "Use only one app for call tracking."
+    "Connects to shvya-ai.in with reliable call sync, recording pairing/recovery, "
+    "WhatsApp call observations and diagnostics. "
+    "Installs alongside the previous app with a new signing identity. "
+    "Sign in and grant permissions again. Disable tracking in the old app before "
+    "enabling this app. Recording availability depends on the phone."
 )
 
 
