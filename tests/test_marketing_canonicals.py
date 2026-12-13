@@ -10,7 +10,7 @@ from apps.core.marketing_context import marketing_context
 from apps.core.views import DocumentationView
 
 
-@override_settings(ALLOWED_HOSTS=["localhost", "127.0.0.1", "untrusted.example"])
+@override_settings(ALLOWED_HOSTS=["localhost", "127.0.0.1", "testserver", "untrusted.example"])
 class MarketingCanonicalTests(SimpleTestCase):
     def setUp(self):
         self.engine = Engine(dirs=[Path(settings.BASE_DIR) / 'templates'], libraries={
