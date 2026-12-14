@@ -263,7 +263,7 @@ class SalesHostedPdfHotfixTests(SalesHotfixBase):
                 document=self.document,
                 user=self.admin,
                 body="Please review your quotation.",
-                base_url="https://shvya-ai.com/",
+                base_url="https://shvya-ai.in/",
                 attach_pdf=True,
             )
 

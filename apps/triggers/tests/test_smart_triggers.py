@@ -444,7 +444,7 @@ class SmartTriggerTests(TestCase):
             to="lead@example.com",
             subject="Hello Test Lead",
             text_body="Welcome",
-            headers={"Message-ID": f"<smart-trigger-{run.id}@shvya-ai.com>"},
+            headers={"Message-ID": f"<smart-trigger-{run.id}@shvya-ai.in>"},
         )
         run.refresh_from_db()
         self.assertEqual(run.status, "completed")

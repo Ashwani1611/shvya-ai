@@ -117,7 +117,7 @@ class SuperadminGlobalMCPWorkspaceTests(TestCase):
             "global-mcp-refresh",
             body,
         )
-        self.assertNotIn("staging.shvya-ai.com", body)
+        self.assertNotIn("staging.shvya-ai.in", body)
         self.assertIsNone(support.ended_at)
 
     def test_sidebar_has_dedicated_global_mcp_navigation(self):

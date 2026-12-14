@@ -33,7 +33,7 @@ def article_data(**overrides):
         "tags": ["CRM", "Follow-ups"],
         "author_name": "SHVYA Editorial Team",
         "author_bio": "The team building practical tools for sales teams.",
-        "author_url": "https://shvya-ai.com/",
+        "author_url": "https://shvya-ai.in/",
         "seo_title": "Reliable sales follow-ups | SHVYA AI",
         "meta_description": "Learn how to keep follow-ups relevant, assign ownership, and stop enquiry reminders after a customer books.",
         "focus_keyword": "sales follow-ups",
@@ -67,7 +67,7 @@ def authenticate_area(client, user, area="superadmin"):
 
 @override_settings(
     API_ACTIVITY_ENABLED=False,
-    BLOG_PUBLIC_ORIGIN="https://shvya-ai.com",
+    BLOG_PUBLIC_ORIGIN="https://shvya-ai.in",
     CACHES={"default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "LOCATION": "blog-regression-tests",

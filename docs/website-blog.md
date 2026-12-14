@@ -54,7 +54,7 @@ Each article has an editable SEO title, meta description, clean slug, category/t
 
 The complete article, metadata, canonical and `BlogPosting`/breadcrumb JSON-LD are server-rendered. JSON-LD values are escaped for their HTML context. Dates describe actual publication and live updates. Internal search/filter variants are `noindex`; paginated archive pages have their own canonical URLs. Draft previews are authenticated and `noindex`, and never enter the sitemap.
 
-`BLOG_PUBLIC_ORIGIN` defaults to `https://shvya-ai.com`. Set it to the intended public website origin in a separate non-production deployment. Canonicals and sitemap locations never derive from a browser-supplied Host header. The existing site's default description remains intact for other marketing pages.
+`BLOG_PUBLIC_ORIGIN` defaults to `https://shvya-ai.in`. Set it to the intended public website origin in a separate non-production deployment. Canonicals and sitemap locations never derive from a browser-supplied Host header. The existing site's default description remains intact for other marketing pages.
 
 Search previews and completeness checks are advisory, not a promise of ranking. Google may select different titles/descriptions and decides whether/when to index a page.
 

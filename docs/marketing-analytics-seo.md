@@ -2,10 +2,10 @@
 
 ## Activation
 
-1. In Google Analytics, select or create SHVYA AI's GA4 property. Use India reporting timezone and INR. Add a web stream for `https://shvya-ai.com` and copy its `G-...` Measurement ID.
+1. In Google Analytics, select or create SHVYA AI's GA4 property. Use India reporting timezone and INR. Add a web stream for `https://shvya-ai.in` and copy its `G-...` Measurement ID.
 2. Set `GOOGLE_ANALYTICS_ID` in production environment and restart the Django web service. Never use an API secret. The public marketing base includes the tag; dashboards and private workspaces do not.
 3. Disable ALL enhanced measurement (including browser-history pageviews, site search, forms, outbound clicks, downloads and videos) in the GA4 web stream to avoid duplicate custom events and unintended form data collection. Audit any other installed Google tags before activation.
-4. In Search Console, verify the `shvya-ai.com` Domain property using Google's DNS TXT record. Alternatively set `GOOGLE_SITE_VERIFICATION` to the URL-prefix property's HTML token. Submit `https://shvya-ai.com/sitemap.xml` after verification. DNS verification and submission require Google/domain access; code cannot do them.
+4. In Search Console, verify the `shvya-ai.in` Domain property using Google's DNS TXT record. Alternatively set `GOOGLE_SITE_VERIFICATION` to the URL-prefix property's HTML token. Submit `https://shvya-ai.in/sitemap.xml` after verification. DNS verification and submission require Google/domain access; code cannot do them.
 5. Link Search Console to the GA4 web stream in GA4 Admin product links. Configure internal traffic before activating its exclusion filter; use test mode first.
 6. Mark `generate_lead` as a key event. Count once per event. It represents a saved demo request, not a confirmed appointment. Never mark CTA clicks or form submits as completed leads.
 7. Set appropriate retention and access roles in GA4 Admin. Check the cookie/privacy policies against the activated collection configuration.
@@ -58,4 +58,4 @@ Regression commands: `node --test tests/js/marketing-analytics.test.cjs`; `pytes
 
 ## Verified Google Admin configuration (2026-10-17)
 
-The existing Shvya Website property (514335326) uses stream 13047785975 and measurement ID `G-LE6XQSCB67`. Enhanced measurement is disabled. Google signals and user-provided data collection are off; ads personalization is disabled in all regions. `generate_lead` and `sign_up` are key events counted once per event, with no default monetary value. The verified `shvya-ai.com` Search Console Domain property is linked to this stream under the existing account. These settings do not activate the website tag: production `GOOGLE_ANALYTICS_ID` and deployment verification are still required.
+The existing Shvya Website property (514335326) uses stream 13047785975 and measurement ID `G-LE6XQSCB67`. Enhanced measurement is disabled. Google signals and user-provided data collection are off; ads personalization is disabled in all regions. `generate_lead` and `sign_up` are key events counted once per event, with no default monetary value. The previously verified legacy Search Console Domain property was linked to this stream under the existing account. Verify the `shvya-ai.in` Domain property and its stream association in Search Console; changing repository URLs does not migrate Google account settings. These settings do not activate the website tag: production `GOOGLE_ANALYTICS_ID` and deployment verification are still required.

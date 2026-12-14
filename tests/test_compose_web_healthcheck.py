@@ -24,7 +24,7 @@ def _pgbouncer_service_block(compose_path: Path) -> str:
     ("filename", "expected_host"),
     [
         ("docker-compose.yml", "shvya-ai.in"),
-        ("docker-compose.staging.yml", "staging.shvya-ai.com"),
+        ("docker-compose.staging.yml", "staging.shvya-ai.in"),
     ],
 )
 def test_web_healthcheck_requires_dependency_readiness(filename, expected_host):

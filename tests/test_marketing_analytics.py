@@ -26,7 +26,7 @@ class MarketingAnalyticsTests(SimpleTestCase):
     def test_private_routes_and_nonproduction_fail_closed(self):
         for path in ['/dashboard/', '/superadmin/', '/signup/verify-email/?token=private']:
             self.assertEqual(marketing_context(self.request(path))['marketing_ga_id'], '')
-        self.assertEqual(marketing_context(self.request(host='staging.shvya-ai.com'))['marketing_ga_id'], '')
+        self.assertEqual(marketing_context(self.request(host='staging.shvya-ai.in'))['marketing_ga_id'], '')
         with override_settings(DEBUG=True):
             self.assertEqual(marketing_context(self.request())['marketing_ga_id'], '')
         with override_settings(GOOGLE_ANALYTICS_ID='invalid'):
