@@ -36,7 +36,7 @@ These sources support the provider-push webhook architecture used by SHVYA. They
 3. SHVYA stores a setup request. No public webhook token is created.
 4. A SHVYA Superadmin opens the organization in /superadmin/ and chooses the destination pipeline and stage.
 5. Only the Superadmin can click Generate webhook URL or Rotate webhook URL.
-6. SHVYA creates an organization-scoped URL such as https://shvya-ai.com/webhooks/justdial/<opaque-token>/.
+6. SHVYA creates an organization-scoped URL such as https://shvya-ai.in/webhooks/justdial/<opaque-token>/.
 7. The organization shares that exact URL with its JustDial account manager/support team and asks them to configure the CRM lead push using JSON POST or GET, following the contract supplied for that advertiser account.
 8. The first live JustDial enquiry is validated in SHVYA's event log.
 9. Successful events create or update CRM leads with source JustDial.
@@ -107,7 +107,7 @@ Then provide the Superadmin-generated SHVYA URL.
 After the test enquiry: confirm the event appears in Superadmin → Organization → JustDial; confirm the lead is in the configured pipeline/stage; confirm phone normalization and key field mapping; compare the received payload with any JustDial-provided field specification; adjust aliases only if the real account payload differs; then keep the integration enabled.
 ## Provider POST sample and validation
 
-Send the provider the *actual* organization-specific URL from Superadmin → Organization → JustDial (not the `api.kraya-ai.com` endpoint in the comparison example). The callback path is `https://shvya-ai.com/webhooks/justdial/<private-uuid>/` and the token must not be disclosed publicly.
+Send the provider the *actual* organization-specific URL from Superadmin → Organization → JustDial (not the `api.kraya-ai.com` endpoint in the comparison example). The callback path is `https://shvya-ai.in/webhooks/justdial/<private-uuid>/` and the token must not be disclosed publicly.
 
 ```http
 POST /webhooks/justdial/<private-uuid>/ HTTP/1.1

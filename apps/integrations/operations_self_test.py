@@ -73,7 +73,7 @@ def _endpoint_check():
         operations_registration_url(),
         operations_revocation_url(),
     }
-    if any("staging.shvya-ai.com" in value for value in values):
+    if any("staging.shvya-ai.in" in value for value in values):
         raise ValueError("A runtime Operations endpoint advertises staging.")
     if operations_resource().rstrip("/") == operations_issuer():
         raise ValueError("Issuer and protected resource are not distinct.")
@@ -165,7 +165,7 @@ def _tool_registry_check():
             "openWorldHint",
         }.issubset(annotations):
             raise ValueError(f"{item.get('name')} is missing tool annotations.")
-    if "staging.shvya-ai.com" in json.dumps(TOOL_DEFINITIONS):
+    if "staging.shvya-ai.in" in json.dumps(TOOL_DEFINITIONS):
         raise ValueError("Tool registry leaks the staging hostname.")
     return f"{len(TOOL_DEFINITIONS)} tool definitions passed schema checks."
 
@@ -192,7 +192,7 @@ def _auth_challenge_check():
     expected = f'resource_metadata="{operations_resource_metadata_url()}"'
     if not challenge.startswith("Bearer ") or expected not in challenge:
         raise ValueError("OAuth 401 challenge does not advertise protected metadata.")
-    if "staging.shvya-ai.com" in challenge:
+    if "staging.shvya-ai.in" in challenge:
         raise ValueError("OAuth 401 challenge advertises staging.")
     return "Bearer challenge advertises canonical protected-resource metadata."
 

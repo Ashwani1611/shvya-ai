@@ -119,7 +119,7 @@ class PublicBlogTests(BlogTestCase):
             self.publish(slug=f"guide-{index}", title=f"Sales guide {index}")
         page = self.client.get(reverse("blog:index"), {"page": 2})
         self.assertEqual(page.status_code, 200)
-        self.assertEqual(page.context["seo"]["canonical"], "https://shvya-ai.com/blog/?page=2")
+        self.assertEqual(page.context["seo"]["canonical"], "https://shvya-ai.in/blog/?page=2")
         self.assertEqual(page.context["seo"]["robots"], "index, follow")
         collection = json.loads(page.context["seo"]["schema"])["@graph"][0]
         self.assertEqual(collection["url"], page.context["seo"]["canonical"])
@@ -150,21 +150,21 @@ class PublicBlogTests(BlogTestCase):
             if item.get("@type") == "BlogPosting"
         )
         self.assertEqual(article_schema["headline"], post.published_snapshot["title"])
-        self.assertEqual(article_schema["mainEntityOfPage"]["@id"], f"https://shvya-ai.com{self.article_url(post.published_slug)}")
+        self.assertEqual(article_schema["mainEntityOfPage"]["@id"], f"https://shvya-ai.in{self.article_url(post.published_slug)}")
         self.assertNotIn("</script>", response.context["seo"]["schema"])
 
     def test_canonical_does_not_use_request_host_and_noindex_articles_leave_sitemap(self):
         public = self.publish(slug="indexed-guide")
         private_search = self.publish(slug="noindex-guide", noindex=True)
         response = self.client.get(self.article_url(public.published_slug), HTTP_HOST="localhost")
-        self.assertEqual(response.context["seo"]["canonical"], "https://shvya-ai.com/blog/indexed-guide/")
+        self.assertEqual(response.context["seo"]["canonical"], "https://shvya-ai.in/blog/indexed-guide/")
         noindex = self.client.get(self.article_url(private_search.published_slug))
         self.assertIn("noindex", noindex["X-Robots-Tag"])
         sitemap = self.client.get(reverse("website-sitemap"))
         root = ElementTree.fromstring(sitemap.content)
         locations = {node.text for node in root.findall("{*}url/{*}loc")}
-        self.assertIn("https://shvya-ai.com/blog/indexed-guide/", locations)
-        self.assertNotIn("https://shvya-ai.com/blog/noindex-guide/", locations)
+        self.assertIn("https://shvya-ai.in/blog/indexed-guide/", locations)
+        self.assertNotIn("https://shvya-ai.in/blog/noindex-guide/", locations)
 
     def test_public_routes_are_read_only(self):
         post = self.publish()
@@ -186,17 +186,17 @@ class PublicBlogTests(BlogTestCase):
                 locations.extend(node.text for node in root.findall("{*}url/{*}loc"))
             self.assertEqual(len(locations), len(set(locations)))
             for post in (first, second):
-                self.assertIn(f"https://shvya-ai.com{post.get_absolute_url()}", locations)
+                self.assertIn(f"https://shvya-ai.in{post.get_absolute_url()}", locations)
             for article in DOC_ORDER:
-                self.assertIn(f"https://shvya-ai.com{article['url']}", locations)
-            self.assertIn("https://shvya-ai.com/blog/category/crm-sales/", locations)
-            self.assertNotIn("https://shvya-ai.com/privacy-policy/", locations)
-            self.assertNotIn("https://shvya-ai.com/terms-conditions/", locations)
+                self.assertIn(f"https://shvya-ai.in{article['url']}", locations)
+            self.assertIn("https://shvya-ai.in/blog/category/crm-sales/", locations)
+            self.assertNotIn("https://shvya-ai.in/privacy-policy/", locations)
+            self.assertNotIn("https://shvya-ai.in/terms-conditions/", locations)
             self.assertEqual(self.client.get(reverse("website-sitemap"), {"page": 3}).status_code, 404)
 
     def test_robots_preserves_public_crawling_and_requested_exclusions(self):
         response = self.client.get(reverse("website-robots"))
-        self.assertContains(response, "Sitemap: https://shvya-ai.com/sitemap.xml")
+        self.assertContains(response, "Sitemap: https://shvya-ai.in/sitemap.xml")
         for path in ("/contact-us", "/privacy-policy", "/terms-conditions", "/faq", "/*?search", "/*&search", "/superadmin/"):
             self.assertContains(response, f"Disallow: {path}\n")
         self.assertNotContains(response, "Disallow: /blog/")

@@ -331,7 +331,7 @@ def deliver_email(run_id):
                 to=run.lead.email,
                 subject=subject,
                 text_body=body,
-                headers={"Message-ID": f"<smart-trigger-{run.id}@shvya-ai.com>"},
+                headers={"Message-ID": f"<smart-trigger-{run.id}@shvya-ai.in>"},
             )
             if sent == 0:
                 raise EmailConfigurationError("The connected mailbox did not send the email.")

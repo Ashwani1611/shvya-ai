@@ -64,7 +64,7 @@ print(json.dumps({{
                 self.assertFalse(values["cors_allow_all"])
                 expected_operations_origin = {
                     "config.settings.prod": "https://shvya-ai.in",
-                    "config.settings.staging": "https://staging.shvya-ai.com",
+                    "config.settings.staging": "https://staging.shvya-ai.in",
                 }[module_name]
                 self.assertEqual(
                     values["operations_public_base_url"],

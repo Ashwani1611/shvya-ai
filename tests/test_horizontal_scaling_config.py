@@ -83,5 +83,5 @@ def test_production_tls_uses_only_the_canonical_domain():
     assert content.count("listen 443 ssl;") == 1
     assert "server_name shvya-ai.in;" in content
     assert "/live/shvya-ai.in/fullchain.pem" in content
-    assert "/live/dashboard.shvya-ai.com/" not in content
+    assert "/live/dashboard.shvya-ai.in/" not in content
     assert "return 308 https://shvya-ai.in$request_uri;" in content

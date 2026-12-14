@@ -57,7 +57,7 @@ class WorkflowConnectedEmailTests(SimpleTestCase):
             to="jane@example.com",
             subject="Hello Jane Doe",
             text_body="Welcome to Acme",
-            headers={"Message-ID": "<smart-trigger-run-1@shvya-ai.com>"},
+            headers={"Message-ID": "<smart-trigger-run-1@shvya-ai.in>"},
         )
         self.assertEqual(run.status, "completed")
         objects.filter.assert_any_call(pk="run-1", status="sending")

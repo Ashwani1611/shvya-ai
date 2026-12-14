@@ -244,7 +244,7 @@ requests 413, wrong content type 415, and invalid/revoked tokens 401.
 
 `scripts/shvya_vault.py` uses Python's standard library only. Run `--help` without
 credentials to view usage. Supply the current token to each invocation through
-`VAULT_TOKEN`; `VAULT_URL` defaults to `https://shvya-ai.com` and must be a server
+`VAULT_TOKEN`; `VAULT_URL` defaults to `https://shvya-ai.in` and must be a server
 origin without a path. Local development may explicitly use an HTTP loopback
 origin; remote origins require HTTPS.
 

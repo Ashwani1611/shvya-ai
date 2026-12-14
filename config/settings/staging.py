@@ -11,7 +11,7 @@ from .prod import *  # noqa: F401,F403
 
 APP_ENV = "staging"
 DEBUG = False
-OPERATIONS_PUBLIC_BASE_URL = "https://staging.shvya-ai.com"
+OPERATIONS_PUBLIC_BASE_URL = "https://staging.shvya-ai.in"
 
 # Keep staging public binaries isolated from production even when both
 # environments use the same S3 bucket.
@@ -35,7 +35,7 @@ ALLOWED_HOSTS = [
     host.strip()
     for host in config(
         "ALLOWED_HOSTS",
-        default="staging.shvya-ai.com,web",
+        default="staging.shvya-ai.in,web",
     ).split(",")
     if host.strip()
 ]
@@ -44,7 +44,7 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in config(
         "CSRF_TRUSTED_ORIGINS",
-        default="https://staging.shvya-ai.com",
+        default="https://staging.shvya-ai.in",
     ).split(",")
     if origin.strip()
 ]

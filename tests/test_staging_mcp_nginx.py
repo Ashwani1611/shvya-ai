@@ -55,7 +55,7 @@ def test_only_operations_mcp_protocol_paths_bypass_outer_basic_auth():
         body = _exact_location_body(config, path)
         assert "auth_basic off;" in body
         assert "proxy_pass $django_web;" in body
-        assert "proxy_set_header Host staging.shvya-ai.com;" in body
+        assert "proxy_set_header Host staging.shvya-ai.in;" in body
         assert "proxy_set_header X-Forwarded-Proto https;" in body
 
 
